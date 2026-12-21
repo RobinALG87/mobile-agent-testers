@@ -283,11 +283,70 @@ class ModelInput(unittest.TestCase):
         self.assertIn('PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/gemini_agent.py '
                       '--model "${GEMINI_MODEL:-}" --max-turns "$2"', call)   # taps still traced
 
-    def test_web_refuses_gemini_for_now(self):
-        text = (ROOT / "scripts/web/run_agent.sh").read_text(encoding="utf-8")
-        self.assertLess(text.index('[ "$AGENT_CLI" = gemini ]'), text.index("claude -p"))
-        ios = (ROOT / "scripts/ios/run_agent.sh").read_text(encoding="utf-8")
-        self.assertNotIn('[ "$AGENT_CLI" = gemini ]; then   # ', ios.split('elif [ "$AGENT_CLI" = gemini ]')[0])
+    def test_ios_and_web_run_gemini_and_refuse_only_opencode(self):
+        for platform in ("ios", "web"):
+            text = (ROOT / f"scripts/{platform}/run_agent.sh").read_text(encoding="utf-8")
+            guard = text[:text.index("ALLOWED=")]
+            self.assertIn('if [ "$AGENT_CLI" = opencode ]; then', guard, platform)
+            self.assertNotIn("gemini", guard, platform)
+            self.assertIn('elif [ "$AGENT_CLI" = gemini ]; then\n'
+                          '  # Gemini CLI (model gemini:<model>): the same commands and files, through '
+                          'scripts/gemini_agent.py.\n'
+                          '  python3 scripts/gemini_agent.py --model "${GEMINI_MODEL:-}" --max-turns 400 '
+                          '--allowed "$ALLOWED"', text, platform)
+
+    def test_web_runs_gemini_with_its_tools_by_full_path(self):
+        tmp = tmpdir(self)
+        work, bin_dir = tmp / "work", tmp / "bin"
+        bin_dir.mkdir()
+        for rel in ("scripts/llm_env.sh", "scripts/web/run_agent.sh", "scripts/gemini_agent.py", "scripts/codex_agent.py",
+                    "scripts/agent_status.py", "scripts/web/gesture.sh", "scripts/web/screen.py", "scripts/web/type.py",
+                    "SYSTEM_PROMPT.md"):
+            (work / rel).parent.mkdir(parents=True, exist_ok=True)
+            (work / rel).write_bytes((ROOT / rel).read_bytes())
+        # the browser is faked, every other python3 call is the real one
+        (bin_dir / "python3").write_text(
+            "#!/usr/bin/env bash\n"
+            'if [ "${1:-}" = scripts/web/browser.py ]; then\n'
+            '  case "${2:-}" in serve) echo $$ > "$FAKE_DIR/browser.pid"; exec sleep 30 ;;\n'
+            '    stop) kill "$(cat "$FAKE_DIR/browser.pid")" 2>/dev/null; exit 0 ;; *) exit 0 ;; esac\n'
+            "fi\n"
+            f'exec "{sys.executable}" "$@"\n')
+        (bin_dir / "python3").chmod(0o755)
+        (bin_dir / "gemini").write_text(FAKE_GEMINI)
+        (bin_dir / "gemini").chmod(0o755)
+        (tmp / "scenario").write_text(FINISHED)
+        clean = {k: v for k, v in os.environ.items()
+                 if not k.startswith(("GEMINI_", "GOOGLE_", "OPENAI_", "CODEX_", "ANTHROPIC_", "CLAUDE_", "LLM_",
+                                      "GITHUB_", "AGENT_")) and k != "MODEL"}
+        env = {**clean, "PATH": f"{bin_dir}:{os.environ['PATH']}", "FAKE_DIR": str(tmp),
+               "MODEL": "gemini:gemini-test", "GEMINI_API_KEY": "sk-web", "WEB_URL": "http://127.0.0.1:1/",
+               "PERSONA": "anna", "BRIEF": "AGENT_BRIEF.md", "DEVICE": "Small phone", "LOCALE": "en-GB",
+               "WEB_PORT": "1", "RUNNER_TEMP": str(tmp)}
+        out = subprocess.run(["bash", "scripts/web/run_agent.sh"], cwd=work, env=env,
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("anna: finished (3 turns)", out.stdout)
+        seen = json.loads((tmp / "seen.json").read_text())
+        root = work.resolve()
+        policy_text = seen["files"]["policy.toml"]
+        for cmd in (f"bash {root}/scripts/web/gesture.sh swipe up", f"python3 {root}/scripts/web/screen.py results/anna 01",
+                    f"python3 {root}/scripts/web/type.py hello", "sleep 1"):
+            self.assertEqual(decide(policy_text, "run_shell_command", {"command": cmd}), "allow", cmd)
+        for cmd in ("bash scripts/web/gesture.sh swipe up", "python3 scripts/web/browser.py stop", "adb devices",
+                    "curl http://127.0.0.1:1/"):
+            self.assertEqual(decide(policy_text, "run_shell_command", {"command": cmd}), "deny", cmd)
+        # Edit(./results/**) is the web's only write grant: like Claude Code's Edit rule, it allows writing files too
+        self.assertEqual(decide(policy_text, "write_file", {"file_path": "results/anna/report.md", "content": "x"}),
+                         "allow")
+        self.assertEqual(decide(policy_text, "write_file", {"file_path": "scripts/web/screen.py", "content": "x"}),
+                         "deny")
+        self.assertEqual(Path(seen["cwd"]).resolve(), root)
+        self.assertIn("PLATFORM=web URL=http://127.0.0.1:1/", seen["argv"][1])
+        self.assertEqual(seen["env"]["GEMINI_API_KEY"], "sk-web")
+        self.assertNotIn("logcat", seen["files"]["system.md"])
+        result = json.loads((work / "results/agent-output.json").read_text())
+        self.assertEqual((result["agent"], result["subtype"]), ("gemini", "success"))
 
     def test_ios_runs_gemini_with_its_tools_by_full_path(self):
         tmp = tmpdir(self)
@@ -342,8 +401,8 @@ class ModelInput(unittest.TestCase):
         wf = (ROOT / ".github/workflows/agent-testers.yml").read_text(encoding="utf-8")
         self.assertIn("if: startsWith(inputs.model, 'gemini')", wf)
         self.assertRegex(wf, r"npm install -g --silent @google/gemini-cli@\d+\.\d+\.\d+")
-        self.assertEqual(wf.count("if: startsWith(inputs.model, 'gemini')"), 2)   # Android and iOS
-        self.assertEqual(wf.count("GEMINI_API_KEY: ${{ startsWith(inputs.model, 'gemini') &&"), 2)
+        self.assertEqual(wf.count("if: startsWith(inputs.model, 'gemini')"), 3)   # Android, iOS and web
+        self.assertEqual(wf.count("GEMINI_API_KEY: ${{ startsWith(inputs.model, 'gemini') &&"), 3)
 
     def test_status_names_the_gemini_secret(self):
         old = os.environ.get("AGENT_CLI")

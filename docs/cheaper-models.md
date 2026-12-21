@@ -69,18 +69,18 @@ One difference with Claude Code: Codex's sandbox cannot limit **reads** to the f
 
 For a local run with a ChatGPT sign-in instead of a key, set `CODEX_AUTH_FILE=~/.codex/auth.json`. A copy goes to the throwaway `CODEX_HOME` and is deleted at the end.
 
-## Gemini CLI instead of Claude Code (Android and iOS)
+## Gemini CLI instead of Claude Code
 
-With `-f model=gemini:<model>` the Android and iOS testers run on [Gemini CLI](https://github.com/google-gemini/gemini-cli) and a Gemini model instead of Claude Code. Plain `-f model=gemini` uses Gemini CLI's default model. The web testers do not run Gemini CLI yet and stop with an error if you pick it.
+With `-f model=gemini:<model>` the testers run on [Gemini CLI](https://github.com/google-gemini/gemini-cli) and a Gemini model instead of Claude Code. Plain `-f model=gemini` uses Gemini CLI's default model., on Android, iOS and web.
 
-1. Add your Gemini API key as the `GEMINI_API_KEY` secret: `gh secret set GEMINI_API_KEY`. The workflow gives it only to the Android and iOS agent steps, and only when the model starts with `gemini`. [scripts/gemini_agent.py](../scripts/gemini_agent.py) then hands it to the Gemini CLI process alone and hides it from the commands it runs.
+1. Add your Gemini API key as the `GEMINI_API_KEY` secret: `gh secret set GEMINI_API_KEY`. The workflow gives it only to the agent steps, and only when the model starts with `gemini`. [scripts/gemini_agent.py](../scripts/gemini_agent.py) then hands it to the Gemini CLI process alone and hides it from the commands it runs.
 2. Run one persona first and leave `llm_base_url` empty:
 
 ```bash
 gh workflow run agent-testers.yml -f model=gemini:<model> -f android_personas=anna -f ios_personas=none
 ```
 
-For iOS, pick an iOS persona instead, for example `-f android_personas=none -f ios_personas=noah`.
+For iOS, pick an iOS persona instead, for example `-f android_personas=none -f ios_personas=noah`. For web, add `-f web_url=<the site>` and the web personas you want.
 
 The workflow installs Gemini CLI 0.74.1, the version these rules were tested with. The agent gets the same mission and commands as with Claude Code. Gemini CLI has no sandbox here: like Claude Code, it is limited by permission rules. [scripts/gemini_agent.py](../scripts/gemini_agent.py) builds them from the same allowed-tools list and loads them with `--admin-policy`, the tier no other policy can override:
 

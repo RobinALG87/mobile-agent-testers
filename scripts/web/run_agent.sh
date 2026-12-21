@@ -36,8 +36,8 @@ fi
 # .git/config or local files may hold credentials), and writes stay under results/.
 # shellcheck disable=SC1091  # sourced from the repo root, like the phone scripts
 source scripts/llm_env.sh || exit 1
-if [ "$AGENT_CLI" = opencode ] || [ "$AGENT_CLI" = gemini ]; then   # these run the Android testers only, for now (#14)
-  echo "::error title=web testers::model ${MODEL} runs the Android testers only for now: use a Claude or Codex model for web"
+if [ "$AGENT_CLI" = opencode ]; then   # OpenCode runs the Android testers only, for now (#14)
+  echo "::error title=web testers::model ${MODEL} runs the Android testers only for now: use a Claude, Codex or Gemini model for web"
   exit 1
 fi
 ALLOWED="Bash(bash scripts/web/gesture.sh:*),Bash(python3 scripts/web/screen.py:*),Bash(python3 scripts/web/type.py:*),Bash(sleep:*),Bash(ls:*),Bash(mkdir:*),Read(AGENT_BRIEF.md),Read(briefs/**),Read(personas.json),Read(bug_report.md),Read(results/**),Edit(./results/**)"
@@ -46,6 +46,11 @@ if [ "$AGENT_CLI" = codex ]; then
   # Codex CLI (model codex:<model>): the same commands and files, through scripts/codex_agent.py.
   # The tools reach the browser on 127.0.0.1, so they run outside Codex's sandbox, by full path.
   python3 scripts/codex_agent.py --model "${CODEX_MODEL:-}" --max-turns 400 --allowed "$ALLOWED" \
+    --events results/agent-events.jsonl --prompt "$PROMPT" \
+    > results/agent-output.json 2> results/agent-errors.txt
+elif [ "$AGENT_CLI" = gemini ]; then
+  # Gemini CLI (model gemini:<model>): the same commands and files, through scripts/gemini_agent.py.
+  python3 scripts/gemini_agent.py --model "${GEMINI_MODEL:-}" --max-turns 400 --allowed "$ALLOWED" \
     --events results/agent-events.jsonl --prompt "$PROMPT" \
     > results/agent-output.json 2> results/agent-errors.txt
 else
