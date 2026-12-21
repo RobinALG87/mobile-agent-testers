@@ -6,7 +6,7 @@ The testers find bugs in your app. These tests check the tool: the scripts the a
 python3 -m unittest discover -s tests -q
 ```
 
-[Tests CI](../.github/workflows/tests.yml) runs them on every push and pull request, on Python 3.9 (the `python3` of a Mac without Homebrew, where `collect.sh` runs) and 3.13, then compiles every Python script and runs `bash -n` and `shellcheck` on every shell script. [.gitlab-ci.yml](../.gitlab-ci.yml) runs the same checks on GitLab. 421 tests on 18 December 2026 (3 skipped without a real browser).
+[Tests CI](../.github/workflows/tests.yml) runs them on every push and pull request, on Python 3.9 (the `python3` of a Mac without Homebrew, where `collect.sh` runs) and 3.13, then compiles every Python script and runs `bash -n` and `shellcheck` on every shell script. [.gitlab-ci.yml](../.gitlab-ci.yml) runs the same checks on GitLab. 587 tests on 21 December 2026 (4 skipped without a real browser).
 
 ## By area
 
@@ -21,11 +21,11 @@ python3 -m unittest discover -s tests -q
 | Personas and matrix | `test_matrix`, `test_color_filter`, `test_a11y` | every persona becomes a valid job, devices and settings are applied, the accessibility checks |
 | Build | `test_build_args`, `test_setup` | framework detection, build arguments with quotes, with stand-ins for `flutter` and the other build tools |
 | Run status and costs | `test_agent_status`, `test_request_size`, `test_map_stats`, `test_compare` | how a run ended (finished, out of actions, usage limit, refused key, no credit, rate limit, overloaded) without printing what the agent wrote |
-| Reports out | `test_summarize`, `test_draft_issues`, `test_notify`, `test_bug_report` | severities and titles escaped, issues drafted in dry-run by default, the webhook gets counts and titles only |
+| Run control | `test_run_control` | loops are told then stopped, the spending limit reaches Claude Code, `FAIL_ON` never reads what an agent wrote, fixtures with a shell character, a link or a path outside `/sdcard/` are refused, the test account leaves the environment, at most 25 workflow inputs |
+| Reports out | `test_summarize`, `test_triage`, `test_draft_issues`, `test_notify`, `test_bug_report` | duplicates merged as measured on two published runs, evidence of each issue, severities and titles escaped, issues drafted in dry-run by default, the webhook gets counts and titles only |
 | Repo hygiene | `test_i18n_links`, `test_skill_copy`, `test_gitlab_ci` | every relative link resolves in all 14 languages, the two copies of the skill are identical, the GitLab file runs the same offline checks and reuses the same scripts |
 
 ## What they do not cover
 
 - A real emulator, Simulator or model. Those are covered by the paid runs of [docs/runs/](runs/), which are fewer and not repeated in series yet.
 - Every Xcode and emulator image combination: see the [support matrix](support.md).
-- The workflow's input limit: GitHub accepts at most 25 `workflow_dispatch` inputs and `agent-testers.yml` has 25, so a change that adds one breaks every run while these tests stay green. Check the count by hand in a review.

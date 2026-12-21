@@ -122,7 +122,8 @@ class OpenCodeAgent(unittest.TestCase):
         self.assertEqual({res for action, res in allowed if action == "edit"}, {"results", "results/*"})
         self.assertEqual({res for action, res in allowed if action == "read"},
                          {"AGENT_BRIEF.md", "AGENT_BRIEF.md/*", "briefs", "briefs/*", "personas.json",
-                          "personas.json/*", "bug_report.md", "bug_report.md/*", "results", "results/*"})
+                          "personas.json/*", "bug_report.md", "bug_report.md/*", "test_account.md",
+                          "test_account.md/*", "results", "results/*"})
         # the refusals come after every allow rule, so none can lift them
         last_allow = max(i for i, r in enumerate(rules) if r["effect"] == "allow")
         refusals = rules[last_allow + 1:]

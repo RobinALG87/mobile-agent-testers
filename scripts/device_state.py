@@ -9,10 +9,13 @@ that element is on the screen, and what is now where the element was when the ag
 A protocol that counts unstable replays must give their cause: these are causes, with no text of
 the app. The system log, the list of windows and the screen tree are read here and never copied.
 """
+import json
 import os
 import re
+from pathlib import Path
 
 import ecr_trace
+import fixtures
 
 FOCUS = re.compile(r"mCurrentFocus=Window\{\S+ \S+ ([^}\n]*)\}")
 DISPLAYED = re.compile(r"Displayed ([\w.]+)/\S*?(?: for user \d+)?: \+(?:(\d+)s)?(\d+)ms")
@@ -37,7 +40,37 @@ def fresh_start(run, env, app_id):
         return False
     run(["adb", "shell", "am", "force-stop", app_id], None, env, 30)
     code, out = run(["adb", "shell", "pm", "clear", app_id], None, env, 60)
-    return code == 0 and "Success" in (out or "")
+    if code != 0 or "Success" not in (out or ""):
+        return False
+    put_back(run, env, app_id)
+    return True
+
+
+def put_back(run, env, app_id):
+    """The Android state of the app's fixture (scripts/fixtures.py): clearing the data took the permissions with it."""
+    fixture = fixture_of(app_id)
+    if fixture:
+        fixtures.run_all(fixtures.android_commands(fixture, app_id, "state"), lambda command: run(command, None, env, 60))
+
+
+def fixture_of(app_id):
+    """The fixture of this app, or None. An invalid file stopped the run before any replay (run_agent.sh)."""
+    try:
+        return fixtures.find(app_id)
+    except fixtures.Invalid:
+        return None
+
+
+def keep_state(trace_path, app_id, out):
+    """The trace to replay. With a fixture for this app, a copy whose first step no longer clears the data: the harness
+    just did, then put the fixture back, and a second clearing by the replay would take it away. Else the trace itself."""
+    if not fixture_of(app_id):
+        return trace_path
+    trace = json.loads(Path(trace_path).read_text(encoding="utf-8"))
+    trace["steps"][0]["action"].pop("clearState", None)
+    copy = Path(out) / f".fixture-{Path(trace_path).name}"
+    ecr_trace._write_text_atomic(copy, json.dumps(trace, ensure_ascii=False) + "\n")
+    return copy
 
 
 def phone_time(run, env):

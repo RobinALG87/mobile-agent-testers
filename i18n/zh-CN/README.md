@@ -79,7 +79,7 @@ gh workflow run agent-testers.yml -f source_repo=you/app -f app_id=com.you.app \
 
 - **每部手机的模型用量：** 中位数 0.27 美元，90 分位 0.48 美元，最高 0.56 美元。自 12 月削减缓存和工具后，同样的 LocalSend 智能体每个 0.14 美元（[成本页面](../../docs/runs/cost-2026-12.md)）。使用 Claude 订阅时，这部分计入你的套餐用量。
 - **每部手机的智能体时间：** 中位数 4 分钟，90 分位 8 分钟，另加构建和每台设备的启动。GitHub 的 runner 对公开仓库免费；在私有仓库中，macOS 分钟按十倍计算。
-- **停止规则：** 每个智能体最多 400 轮，每个 job 120 分钟，`block_hosts` 中的主机在手机内被屏蔽。
+- **停止规则：** 每个智能体最多 3 美元、400 轮，连续 12 张截图没有新内容后不再截图，每个 job 120 分钟，`block_hosts` 中的主机在手机内被屏蔽。除非你指定什么会让运行变红，否则它只发出警告（[docs/ci.md](../../docs/ci.md)）。
 - **重复运行：** 同样的 10 个角色运行两次，花费 2.19 美元和 2.08 美元；已保存的路径在未改动的构建上回放，140 次中有 137 次得到录制时的结果；来自测试环境而不是应用本身的报告：LocalSend 103 条中 4 条，AnkiDroid 83 条中 17 条。两次运行能否找到相同的缺陷还没有测量。每个数字及其运行：[可靠性记录](../../docs/reliability.md)（英文）。
 
 最常出问题的地方，以及每种情况如何显示在运行页面上而不是悄悄通过：[docs/failure-modes.md](../../docs/failure-modes.md)。回放智能体的路径仍是实验功能：LocalSend 上 10 条中有 4 条第一次就通过，AnkiDroid 上 10 条中 0 条，因为一个只在首次启动时出现的界面会让它们停下。
@@ -88,7 +88,7 @@ gh workflow run agent-testers.yml -f source_repo=you/app -f app_id=com.you.app \
 
 被测应用被视为不可信。每个智能体只能使用其 brief 中的工具（在自己的一次性模拟器上用 `adb`、一个截图脚本、一个输入脚本），只能写入 `results/`。报告、截图和轨迹在 runner 上用你的公钥加密；公开日志只显示计数和状态。没有服务器，也不会向你的应用添加任何东西。组件与信任边界：[docs/architecture.md](../../docs/architecture.md)。报告漏洞：[SECURITY.md](../../SECURITY.md)。
 
-工具也测试自身：每次推送都在 Python 3.9 和 3.13 上运行 421 个离线测试，其中约 90 个针对这些边界（归档中的符号链接和 `..`、XML 实体、密钥从不出现在命令行、智能体允许使用的工具）。[docs/self-tests.md](../../docs/self-tests.md)
+工具也测试自身：每次推送都在 Python 3.9 和 3.13 上运行 587 个离线测试，其中约 90 个针对这些边界（归档中的符号链接和 `..`、XML 实体、密钥从不出现在命令行、智能体允许使用的工具）。[docs/self-tests.md](../../docs/self-tests.md)
 
 ## 如何采用
 

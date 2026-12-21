@@ -61,8 +61,11 @@ if [ -n "${NETWORK:-}" ]; then
   fi
 fi
 adb emu geo fix "${GEO#*,}" "${GEO%,*}" >/dev/null 2>&1   # longitude first
+# The state the app needs before it opens, from fixtures/ (docs/fixtures.md). A file that is not valid stops here
+python3 scripts/fixtures.py state --app-id "$APP_ID" --platform android || exit 1
 adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 adb logcat -c; sleep 5
+[ -n "${REPLAY_TRACES:-}" ] || python3 scripts/fixtures.py start --app-id "$APP_ID" --platform android
 # map=changes: what changed since the kept map of this app, with no model. The robot maps the app
 # (scripts/android/crawl.py), scripts/map_diff.py compares it with traces/<app>/map.json, then the
 # kept traces of replay_traces, if any, replay once each below: a trace that still passes went
@@ -90,7 +93,9 @@ if [ -n "${REPLAY_TRACES:-}" ]; then
   python3 scripts/replay_set.py "$REPLAY_TRACES" --persona "$PERSONA" --ecr .ecr --out "results/$PERSONA" \
     --times "${REPLAY_TIMES:-20}" --closed-group "${REPLAY_CLOSED_GROUP:-}" --apk app.apk --repair "${REPAIR_N:-0}" || true   # never fails the run
   echo "Replays finished, $(find "results/$PERSONA" -type f | wc -l) files"
-  exit 0
+  # What the run proves, and the exit code when FAIL_ON asks for one (docs/ci.md)
+  python3 scripts/run_facts.py "results/$PERSONA" --persona "$PERSONA" --platform android --app-id "$APP_ID"
+  exit $?
 fi
 # 4. Optional screen recording, kept in results/ (encrypted like the rest)
 REC=""
@@ -118,12 +123,16 @@ export ECR_REAL_ADB
 # The app under test writes the text this agent reads, so a tool grant is a trust boundary.
 # Read is the files the briefs name (not the workspace: .git/config holds a token), writes stay
 # in results/. No `cat`: Read covers the same files.
-ALLOWED="Bash(adb:*),Bash(python3 scripts/android/screen.py:*),Bash(python3 scripts/android/type.py:*),Bash(sleep:*),Bash(ls:*),Bash(mkdir:*),Read(AGENT_BRIEF.md),Read(briefs/**),Read(personas.json),Read(bug_report.md),Read(results/**),Write(./results/**),Edit(./results/**)"
+ALLOWED="Bash(adb:*),Bash(python3 scripts/android/screen.py:*),Bash(python3 scripts/android/type.py:*),Bash(sleep:*),Bash(ls:*),Bash(mkdir:*),Read(AGENT_BRIEF.md),Read(briefs/**),Read(personas.json),Read(bug_report.md),Read(test_account.md),Read(results/**),Write(./results/**),Edit(./results/**)"
 SETTINGS="Device: ${DEVICE}, font scale x${FONT_SCALE:-1.0}, theme ${THEME:-light}${A11Y}, language $LOCALE."
+# shellcheck source=scripts/tester_env.sh
+source scripts/tester_env.sh
+SETTINGS="$SETTINGS$ACCOUNT_NOTE"
 CODE=0
 # One agent: agent_run <model> <max turns> <prompt>. Claude Code, Codex CLI with model codex:<model>,
 # Gemini CLI with model gemini:<model> or OpenCode with model opencode:<provider>/<model> (scripts/llm_env.sh
 # sets AGENT_CLI): scripts/codex_agent.py, gemini_agent.py and opencode_agent.py give them the same commands and files.
+# shellcheck disable=SC2086  # BUDGET_ARGS is two words or none
 agent_run() {
   if [ "${AGENT_CLI:-claude}" = codex ]; then
     PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/codex_agent.py --model "${CODEX_MODEL:-}" --max-turns "$2" \
@@ -139,7 +148,7 @@ agent_run() {
       > results/agent-output.json 2> results/agent-errors.txt
   else
     PATH="$PWD/scripts/android/shim:$PATH" claude -p "$3" \
-      --model "$1" --max-turns "$2" --output-format json --tools "$AGENT_TOOLS" --allowedTools "$ALLOWED" --system-prompt "$AGENT_SYSTEM_PROMPT" \
+      --model "$1" --max-turns "$2" $BUDGET_ARGS --output-format json --tools "$AGENT_TOOLS" --allowedTools "$ALLOWED" --system-prompt "$AGENT_SYSTEM_PROMPT" \
       > results/agent-output.json 2> results/agent-errors.txt
   fi
 }
@@ -147,6 +156,7 @@ agent_run() {
 map_agent() {
   local model=$1 dir=$2
   mkdir -p "$dir"
+  PROGRESS_LOG="${ROBOT_LOG%.jsonl}-agent.jsonl"; : > "$PROGRESS_LOG"
   ECR_ACTION_LOG="$PWD/$dir/actions.tsv"; export ECR_ACTION_LOG; : > "$ECR_ACTION_LOG"
   adb shell am force-stop "$APP_ID"; adb shell pm clear "$APP_ID" >/dev/null   # a clean start, as the trace's launchApp
   adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 6
@@ -157,7 +167,9 @@ map_agent() {
 }
 case "${MAP:-none}" in
   robot|robot+agent|robot+haiku)
-    PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/android/crawl.py "results/$PERSONA" --app-id "$APP_ID" --persona "$PERSONA" || true
+    # The robot goes back over its screens on purpose: its notes serve for crashes only, and an agent starts new ones
+    ROBOT_LOG="$PROGRESS_LOG"
+    LOOP_LIMIT=0 PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/android/crawl.py "results/$PERSONA" --app-id "$APP_ID" --persona "$PERSONA" || true
     BLOCKED=$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("blocked", [])))' "results/$PERSONA/findings.json" 2>/dev/null || echo 0)
     if [ "$MAP" != robot ] && [ "$BLOCKED" -gt 0 ]; then
       source scripts/llm_env.sh || exit 1
@@ -207,3 +219,8 @@ if [ "${REPLAY_PATH:-false}" = true ]; then
   done
 fi
 echo "Agent finished (exit $CODE), $(find "results/$PERSONA" -type f | wc -l) files"
+# 7. What the run proves, and the exit code when FAIL_ON asks for one (docs/ci.md).
+# The robot (map=robot) runs no agent: only the app is judged
+AGENT_SAID=""; [ -f results/agent-output.json ] && AGENT_SAID="--agent-output results/agent-output.json --agent-errors results/agent-errors.txt"
+# shellcheck disable=SC2086  # four words or none
+python3 scripts/run_facts.py "results/$PERSONA" --persona "$PERSONA" --platform android --app-id "$APP_ID" --robot-notes "${ROBOT_LOG:-}" $AGENT_SAID

@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import a11y
 import color_filter
+import progress
 
 KINDS = ("field", "button", "text")
 
@@ -65,6 +66,10 @@ if __name__ == "__main__":
     from browser import call
 
     out_dir, nn = Path(sys.argv[1]), sys.argv[2]
+    stop = progress.stopped()
+    if stop:
+        print(stop)
+        raise SystemExit(0)
     out_dir.mkdir(parents=True, exist_ok=True)
     png = out_dir / f"{nn}.png"
     state = call("screen", str(png.resolve()))
@@ -75,4 +80,11 @@ if __name__ == "__main__":
 
         with Image.open(png) as raw_img:
             color_filter.apply(raw_img.convert("RGB")).save(png)
-    print("\n".join(lines(state, png)))
+    said = lines(state, png)
+    print("\n".join(said))
+    # the address, the scroll and the elements: a page error since the last look is not another screen
+    shown = [f"{e['kind']} {e['name']} {e['value']} {round(e['x'])} {round(e['y'])}" for e in state["elements"]]
+    names = dict.fromkeys(t for e in state["elements"] for t in (e["name"], e["value"]) if t)
+    warning = progress.note(nn, [state["url"], state["scroll"], *shown], names, next((x for x in said if x.startswith("accessibility check")), None))
+    if warning:
+        print(warning)

@@ -40,8 +40,10 @@ if [ "$AGENT_CLI" = opencode ]; then   # OpenCode runs the Android testers only,
   echo "::error title=web testers::model ${MODEL} runs the Android testers only for now: use a Claude, Codex or Gemini model for web"
   exit 1
 fi
-ALLOWED="Bash(bash scripts/web/gesture.sh:*),Bash(python3 scripts/web/screen.py:*),Bash(python3 scripts/web/type.py:*),Bash(sleep:*),Bash(ls:*),Bash(mkdir:*),Read(AGENT_BRIEF.md),Read(briefs/**),Read(personas.json),Read(bug_report.md),Read(results/**),Edit(./results/**)"
-PROMPT="Read $BRIEF and personas.json, then do the mission until the final report. PERSONA=$PERSONA PLATFORM=web URL=$WEB_URL. Device: $DEVICE, theme ${THEME:-light}${A11Y}, language $LOCALE. The site is already open in the phone's browser: use the commands of the brief directly. Report anything that does not fit this screen (cut text, off-screen buttons, content under fixed bars, sideways scrolling, broken layout)."
+ALLOWED="Bash(bash scripts/web/gesture.sh:*),Bash(python3 scripts/web/screen.py:*),Bash(python3 scripts/web/type.py:*),Bash(sleep:*),Bash(ls:*),Bash(mkdir:*),Read(AGENT_BRIEF.md),Read(briefs/**),Read(personas.json),Read(bug_report.md),Read(test_account.md),Read(results/**),Edit(./results/**)"
+# shellcheck source=scripts/tester_env.sh
+source scripts/tester_env.sh
+PROMPT="Read $BRIEF and personas.json, then do the mission until the final report. PERSONA=$PERSONA PLATFORM=web URL=$WEB_URL. Device: $DEVICE, theme ${THEME:-light}${A11Y}, language $LOCALE.$ACCOUNT_NOTE The site is already open in the phone's browser: use the commands of the brief directly. Report anything that does not fit this screen (cut text, off-screen buttons, content under fixed bars, sideways scrolling, broken layout)."
 if [ "$AGENT_CLI" = codex ]; then
   # Codex CLI (model codex:<model>): the same commands and files, through scripts/codex_agent.py.
   # The tools reach the browser on 127.0.0.1, so they run outside Codex's sandbox, by full path.
@@ -54,8 +56,9 @@ elif [ "$AGENT_CLI" = gemini ]; then
     --events results/agent-events.jsonl --prompt "$PROMPT" \
     > results/agent-output.json 2> results/agent-errors.txt
 else
+  # shellcheck disable=SC2086  # BUDGET_ARGS is two words or none
   claude -p "$PROMPT" \
-    --model "${MODEL:-sonnet}" --max-turns 400 --output-format json \
+    --model "${MODEL:-sonnet}" --max-turns 400 $BUDGET_ARGS --output-format json \
     --tools "$AGENT_TOOLS" --system-prompt "$AGENT_SYSTEM_PROMPT" --allowedTools "$ALLOWED" \
     > results/agent-output.json 2> results/agent-errors.txt
 fi
@@ -64,3 +67,6 @@ python3 scripts/agent_status.py results/agent-output.json results/agent-errors.t
 stop_browser
 trap - EXIT
 echo "Agent finished (exit $CODE), $(find "results/$PERSONA" -type f | wc -l) files"
+# What the run proves, and the exit code when FAIL_ON asks for one (docs/ci.md)
+python3 scripts/run_facts.py "results/$PERSONA" --persona "$PERSONA" --platform web \
+  --agent-output results/agent-output.json --agent-errors results/agent-errors.txt

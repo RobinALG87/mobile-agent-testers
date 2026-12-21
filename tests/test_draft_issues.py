@@ -245,7 +245,7 @@ class ParsingAndEdgeCases(unittest.TestCase):
                          "issues": [{"title": "Typo on home", "severity": "cosmetic", "screen": "Home"}], "improvements": []},
             })
             findings, scores = summarize.load(d)
-            md = summarize.render(findings, scores, summarize.group_by_title(findings), False, ([], ""), summarize.load_walkthrough(d))
+            md = summarize.render(findings, scores, summarize.group_by_words(findings), False, ([], ""), summarize.load_walkthrough(d))
             parsed = draft_issues.parse_summary(md)
             self.assertEqual([(p["title"], p["personas"]) for p in parsed], [("Typo on home", ["noah"])])
 

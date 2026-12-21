@@ -68,7 +68,7 @@ Mätt på de 30 Sonnet-agenterna i de två största publicerade körningarna ([L
 
 - **Modellanvändning per telefon:** median $0,27, 90:e percentilen $0,48, högst $0,56. Sedan cache- och verktygsminskningarna i december kostar samma LocalSend-agenter $0,14 var ([kostsida](../../docs/runs/cost-2026-12.md)). Med en Claude-prenumeration räknas det mot din plan i stället.
 - **Agenttid per telefon:** median 4 minuter, 90:e percentilen 8 minuter, plus byggningen och starten av varje enhet. GitHubs runners är gratis för publika repon; i ett privat repo räknas macOS-minuter tio gånger.
-- **Stoppregler:** högst 400 varv per agent, 120 minuter per jobb, värdar du listar i `block_hosts` blockeras inne i telefonen.
+- **Stoppregler:** högst 3 $ och 400 varv per agent, inga fler skärmbilder efter 12 i rad utan något nytt, 120 minuter per jobb, värdar du listar i `block_hosts` blockeras inne i telefonen. En körning varnar bara, om du inte väljer vad som gör den röd ([docs/ci.md](../../docs/ci.md)).
 - **Upprepade körningar:** samma 10 personer körda två gånger kostade $2,19 och $2,08; sparade vägar uppspelade på en oförändrad byggning gav det de spelat in 137 gånger av 140; rapporter som kom från testuppsättningen, inte appen: 4 av 103 på LocalSend, 17 av 83 på AnkiDroid. Om två körningar hittar samma buggar är inte mätt än. Varje siffra med sin körning: [tillförlitlighetsregistret](../../docs/reliability.md).
 
 Vad som oftast går fel, och hur varje fall syns på körningens sida i stället för att passera tyst: [docs/failure-modes.md](../../docs/failure-modes.md). Uppspelning av en agents väg är experimentell: 4 av 10 spelades upp första gången på LocalSend, 0 av 10 på AnkiDroid, där en skärm som bara visas vid första starten stoppar dem.
@@ -77,7 +77,7 @@ Vad som oftast går fel, och hur varje fall syns på körningens sida i stället
 
 Appen under test behandlas som otillförlitlig. Varje agent kan bara använda verktygen i sin brief (`adb` på sin egen engångsemulator, ett skärmbildsskript, ett skrivskript) och skriva under `results/`. Rapporter, skärmbilder och spår krypteras på runnern med din publika nyckel; den publika loggen visar bara antal och status. Det finns ingen server och inget läggs till i din app. Komponenter och förtroendegränser: [docs/architecture.md](../../docs/architecture.md). Rapportera en sårbarhet: [SECURITY.md](../../SECURITY.md).
 
-Verktyget testar sig självt: 421 offline-tester på Python 3.9 och 3.13 vid varje push, cirka 90 av dem om dessa gränser (symlänkar och `..` i arkiv, XML-entiteter, hemligheter som aldrig hamnar på kommandoraden, agenternas tillåtna verktyg). [docs/self-tests.md](../../docs/self-tests.md)
+Verktyget testar sig självt: 587 offline-tester på Python 3.9 och 3.13 vid varje push, cirka 90 av dem om dessa gränser (symlänkar och `..` i arkiv, XML-entiteter, hemligheter som aldrig hamnar på kommandoraden, agenternas tillåtna verktyg). [docs/self-tests.md](../../docs/self-tests.md)
 
 ## Att införa det
 

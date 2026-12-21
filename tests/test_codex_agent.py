@@ -11,6 +11,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# what every run_agent.sh calls around the agent
+RUN_SCRIPTS = ("scripts/tester_env.sh", "scripts/run_facts.py", "scripts/progress.py", "scripts/fixtures.py", "scripts/ecr_trace.py")
 sys.path.insert(0, str(ROOT / "scripts"))
 import agent_status  # noqa: E402
 import codex_agent  # noqa: E402
@@ -91,7 +93,7 @@ class CodexAgent(unittest.TestCase):
         commands, reads, writes = codex_agent.grants(ALLOWED, ROOT)
         scripts = ROOT / "scripts/android"
         self.assertEqual(commands, [["adb"], ["python3", str(scripts / "screen.py")], ["python3", str(scripts / "type.py")]])
-        self.assertEqual(reads, ["AGENT_BRIEF.md", "briefs", "personas.json", "bug_report.md"])
+        self.assertEqual(reads, ["AGENT_BRIEF.md", "briefs", "personas.json", "bug_report.md", "test_account.md"])
         self.assertEqual(writes, ["results"])
 
     def test_refuses_paths_outside_the_repo(self):
@@ -379,7 +381,7 @@ class WebAndIosRun(unittest.TestCase):
             tmp = Path(tmp)
             work, bin_dir = tmp / "work", tmp / "bin"
             bin_dir.mkdir()
-            for rel in ("scripts/llm_env.sh", "scripts/web/run_agent.sh", "scripts/codex_agent.py",
+            for rel in ("scripts/llm_env.sh", *RUN_SCRIPTS, "scripts/web/run_agent.sh", "scripts/codex_agent.py",
                         "scripts/agent_status.py", "scripts/web/gesture.sh", "scripts/web/screen.py",
                         "scripts/web/type.py", "SYSTEM_PROMPT.md"):
                 (work / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -426,7 +428,7 @@ class WebAndIosRun(unittest.TestCase):
             tmp = Path(tmp)
             work, bin_dir = tmp / "work", tmp / "bin"
             bin_dir.mkdir()
-            for rel in ("scripts/llm_env.sh", "scripts/ios/run_agent.sh", "scripts/codex_agent.py",
+            for rel in ("scripts/llm_env.sh", *RUN_SCRIPTS, "scripts/ios/run_agent.sh", "scripts/codex_agent.py",
                         "scripts/agent_status.py", "scripts/ios/gesture.sh", "scripts/ios/screen.py",
                         "scripts/ios/type.py", "SYSTEM_PROMPT.md"):
                 (work / rel).parent.mkdir(parents=True, exist_ok=True)

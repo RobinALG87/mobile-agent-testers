@@ -18,6 +18,18 @@ AGENT_TOOLS="${AGENT_TOOLS:-Bash,Read,Write,Edit}"
 AGENT_SYSTEM_PROMPT=$(cat "$(dirname "${BASH_SOURCE[0]}")/../SYSTEM_PROMPT.md") \
   || { echo "SYSTEM_PROMPT.md is missing next to scripts/" >&2; return 1; }
 
+# MAX_BUDGET_USD: Claude Code stops an agent that has spent this much. A tester costs $0.13 to $0.56 on Sonnet
+# (docs/runs/), so 3 only stops one that went wrong. 0: no limit. With llm_base_url there is no default,
+# as Claude Code does not know the provider's prices. Codex and Gemini CLI report no cost: LOOP_LIMIT
+# and the 400 turns still stop them.
+AGENT_BUDGET=${MAX_BUDGET_USD:-}
+[ -n "$AGENT_BUDGET" ] || [ -n "${LLM_BASE_URL:-}" ] || AGENT_BUDGET=3
+case "$AGENT_BUDGET" in
+  *[!0-9.]* | *.*.* | .) echo "MAX_BUDGET_USD must be an amount in dollars, like 2 or 0.50" >&2; return 1 ;;
+esac
+# shellcheck disable=SC2034  # read by the scripts that source this file
+case "$AGENT_BUDGET" in *[1-9]*) BUDGET_ARGS="--max-budget-usd $AGENT_BUDGET" ;; *) BUDGET_ARGS="" ;; esac
+
 # model codex or codex:<model>: Codex CLI runs the testers instead of Claude Code
 # (scripts/codex_agent.py, with the same command list as Claude), on the OPENAI_API_KEY secret.
 AGENT_CLI=claude

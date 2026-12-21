@@ -76,7 +76,7 @@ Gemessen an den 30 Sonnet-Agenten der zwei größten veröffentlichten Läufe ([
 
 - **Modellnutzung pro Smartphone:** Median 0,27 $, 90. Perzentil 0,48 $, höchstens 0,56 $. Seit den Cache- und Tool-Kürzungen im Dezember kosten dieselben LocalSend-Agenten je 0,14 $ ([Kostenseite](../../docs/runs/cost-2026-12.md)). Mit einem Claude-Abonnement zählt das stattdessen auf dein Kontingent.
 - **Agentenzeit pro Smartphone:** Median 4 Minuten, 90. Perzentil 8 Minuten, dazu Build und Start jedes Geräts. Die Runner von GitHub sind für öffentliche Repos kostenlos; in einem privaten Repo zählen macOS-Minuten zehnfach.
-- **Abbruchregeln:** höchstens 400 Züge pro Agent, 120 Minuten pro Job, die Hosts aus `block_hosts` werden im Smartphone blockiert.
+- **Abbruchregeln:** höchstens 3 $ und 400 Züge pro Agent, keine Screenshots mehr nach 12 in Folge ohne Neues, 120 Minuten pro Job, die Hosts aus `block_hosts` werden im Smartphone blockiert. Ein Lauf warnt nur, solange du nicht festlegst, was ihn rot macht ([docs/ci.md](../../docs/ci.md)).
 - **Wiederholte Läufe:** dieselben 10 Personas, zweimal gestartet, kosteten 2,19 $ und 2,08 $; gespeicherte Pfade, auf einem unveränderten Build erneut abgespielt, lieferten 137 von 140 Mal, was sie aufgezeichnet hatten; Berichte, die vom Testaufbau statt von der App kamen: 4 von 103 bei LocalSend, 17 von 83 bei AnkiDroid. Ob zwei Läufe dieselben Bugs finden, ist noch nicht gemessen. Jede Zahl mit ihrem Lauf: [das Zuverlässigkeitsprotokoll](../../docs/reliability.md) (auf Englisch).
 
 Was am häufigsten schiefgeht und wie jeder Fall auf der Laufseite erscheint, statt stillschweigend durchzugehen: [docs/failure-modes.md](../../docs/failure-modes.md). Das Abspielen eines Agentenpfads ist experimentell: 4 von 10 liefen beim ersten Mal auf LocalSend durch, 0 von 10 auf AnkiDroid, wo ein Bildschirm, der nur beim ersten Start erscheint, sie stoppt.
@@ -85,7 +85,7 @@ Was am häufigsten schiefgeht und wie jeder Fall auf der Laufseite erscheint, st
 
 Die getestete App gilt als nicht vertrauenswürdig. Jeder Agent kann nur die Werkzeuge seines Briefs nutzen (`adb` auf seinem eigenen Wegwerf-Emulator, ein Screenshot-Skript, ein Tipp-Skript) und nur unter `results/` schreiben. Berichte, Screenshots und Traces werden auf dem Runner mit deinem öffentlichen Schlüssel verschlüsselt; das öffentliche Log zeigt nur Zahlen und Status. Es gibt keinen Server, und deiner App wird nichts hinzugefügt. Komponenten und Vertrauensgrenzen: [docs/architecture.md](../../docs/architecture.md). Eine Sicherheitslücke melden: [SECURITY.md](../../SECURITY.md).
 
-Das Werkzeug testet sich selbst: 421 Offline-Tests auf Python 3.9 und 3.13 bei jedem Push, etwa 90 davon zu diesen Grenzen (Symlinks und `..` in Archiven, XML-Entities, Secrets nie auf der Kommandozeile, die erlaubten Werkzeuge der Agenten). [docs/self-tests.md](../../docs/self-tests.md)
+Das Werkzeug testet sich selbst: 587 Offline-Tests auf Python 3.9 und 3.13 bei jedem Push, etwa 90 davon zu diesen Grenzen (Symlinks und `..` in Archiven, XML-Entities, Secrets nie auf der Kommandozeile, die erlaubten Werkzeuge der Agenten). [docs/self-tests.md](../../docs/self-tests.md)
 
 ## Einführen
 

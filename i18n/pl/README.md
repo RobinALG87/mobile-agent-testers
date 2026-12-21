@@ -69,7 +69,7 @@ Zmierzone na 30 agentach Sonnet z dwóch największych opublikowanych przebiegó
 
 - **Zużycie modelu na telefon:** mediana 0,27 USD, 90. percentyl 0,48 USD, maksimum 0,56 USD. Od grudniowych cięć cache i narzędzi ci sami agenci LocalSend kosztują po 0,14 USD ([strona o kosztach](../../docs/runs/cost-2026-12.md)). W przypadku subskrypcji Claude liczy się to do limitu Twojego planu.
 - **Czas agenta na telefon:** mediana 4 minuty, 90. percentyl 8 minut, plus build i uruchomienie każdego urządzenia. Runnery GitHuba są darmowe dla publicznych repozytoriów; w prywatnym repozytorium minuty macOS liczą się dziesięciokrotnie.
-- **Reguły zatrzymania:** najwyżej 400 tur na agenta, 120 minut na zadanie, hosty wymienione w `block_hosts` są odcinane wewnątrz telefonu.
+- **Reguły zatrzymania:** najwyżej 3 $ i 400 tur na agenta, koniec zrzutów ekranu po 12 z rzędu bez niczego nowego, 120 minut na zadanie, hosty wymienione w `block_hosts` są odcinane wewnątrz telefonu. Uruchomienie tylko ostrzega, chyba że wybierzesz, co ma je oznaczyć na czerwono ([docs/ci.md](../../docs/ci.md)).
 - **Powtarzane przebiegi:** te same 10 person uruchomione dwa razy kosztowały 2,19 USD i 2,08 USD; zachowane ścieżki odtworzone na niezmienionym buildzie dały to, co nagrały, 137 razy na 140; raporty pochodzące z konfiguracji testu, a nie z aplikacji: 4 ze 103 w LocalSend, 17 z 83 w AnkiDroid. Czy dwa przebiegi znajdują te same błędy, nie zostało jeszcze zmierzone. Każda liczba wraz z przebiegiem: [rejestr wiarygodności](../../docs/reliability.md).
 
 Co psuje się najczęściej i jak każdy przypadek pojawia się na stronie przebiegu zamiast przechodzić po cichu: [docs/failure-modes.md](../../docs/failure-modes.md). Odtwarzanie ścieżki agenta jest eksperymentalne: 4 z 10 odtworzyło się za pierwszym razem w LocalSend, 0 z 10 w AnkiDroid, gdzie zatrzymuje je ekran pokazywany tylko przy pierwszym uruchomieniu.
@@ -78,7 +78,7 @@ Co psuje się najczęściej i jak każdy przypadek pojawia się na stronie przeb
 
 Testowana aplikacja jest traktowana jako niezaufana. Każdy agent może używać tylko narzędzi ze swojego briefu (`adb` na własnym jednorazowym emulatorze, skrypt zrzutów ekranu, skrypt pisania) i zapisywać w `results/`. Raporty, zrzuty ekranu i ślady są szyfrowane na runnerze Twoim kluczem publicznym; publiczny log pokazuje tylko liczby i statusy. Nie ma serwera i nic nie jest dodawane do Twojej aplikacji. Komponenty i granice zaufania: [docs/architecture.md](../../docs/architecture.md). Zgłaszanie podatności: [SECURITY.md](../../SECURITY.md).
 
-Narzędzie testuje samo siebie: 421 testów offline na Pythonie 3.9 i 3.13 przy każdym pushu, około 90 z nich dotyczy tych granic (dowiązania symboliczne i `..` w archiwach, encje XML, sekrety trzymane z dala od linii poleceń, dozwolone narzędzia agentów). [docs/self-tests.md](../../docs/self-tests.md)
+Narzędzie testuje samo siebie: 587 testów offline na Pythonie 3.9 i 3.13 przy każdym pushu, około 90 z nich dotyczy tych granic (dowiązania symboliczne i `..` w archiwach, encje XML, sekrety trzymane z dala od linii poleceń, dozwolone narzędzia agentów). [docs/self-tests.md](../../docs/self-tests.md)
 
 ## Wdrożenie
 

@@ -80,7 +80,7 @@ Medido nos 30 agentes Sonnet das duas maiores execuções publicadas ([LocalSend
 
 - **Uso do modelo por celular:** mediana US$ 0,27, percentil 90 US$ 0,48, máximo US$ 0,56. Desde os cortes de cache e de ferramentas de dezembro, os mesmos agentes do LocalSend custam US$ 0,14 cada ([página de custos](../../docs/runs/cost-2026-12.md)). Numa assinatura do Claude, isso conta no uso do seu plano.
 - **Tempo de agente por celular:** mediana 4 minutos, percentil 90 8 minutos, mais o build e a inicialização de cada aparelho. Os runners do GitHub são gratuitos para repos públicos; num repo privado, os minutos de macOS contam dez vezes.
-- **Regras de parada:** no máximo 400 turnos por agente, 120 minutos por job, e os hosts de `block_hosts` bloqueados dentro do celular.
+- **Regras de parada:** no máximo US$ 3 e 400 turnos por agente, nenhuma captura a mais depois de 12 seguidas sem nada novo, 120 minutos por job, e os hosts de `block_hosts` bloqueados dentro do celular. Uma execução só avisa, a menos que você escolha o que a deixa vermelha ([docs/ci.md](../../docs/ci.md)).
 - **Execuções repetidas:** as mesmas 10 personas, rodadas duas vezes, custaram US$ 2,19 e US$ 2,08; os caminhos guardados, repetidos em um build sem mudanças, deram o que tinham gravado 137 vezes em 140; relatórios que vieram da configuração do teste e não do app: 4 de 103 no LocalSend, 17 de 83 no AnkiDroid. Se duas execuções encontram os mesmos bugs ainda não foi medido. Cada número com sua execução: [o registro de confiabilidade](../../docs/reliability.md) (em inglês).
 
 O que mais quebra, e como cada caso aparece na página da execução em vez de passar em silêncio: [docs/failure-modes.md](../../docs/failure-modes.md). Reproduzir o caminho de um agente é experimental: 4 de 10 passaram de primeira no LocalSend e 0 de 10 no AnkiDroid, onde uma tela que só aparece na primeira abertura os interrompe.
@@ -89,7 +89,7 @@ O que mais quebra, e como cada caso aparece na página da execução em vez de p
 
 O app em teste é tratado como não confiável. Cada agente só pode usar as ferramentas do seu brief (`adb` no seu próprio emulador descartável, um script de captura de tela, um script de digitação) e gravar em `results/`. Relatórios, capturas e traces são criptografados no runner com a sua chave pública; o log público mostra apenas contagens e status. Não há servidor e nada é adicionado ao seu app. Componentes e fronteiras de confiança: [docs/architecture.md](../../docs/architecture.md). Para relatar uma vulnerabilidade: [SECURITY.md](../../SECURITY.md).
 
-A ferramenta testa a si mesma: 421 testes offline em Python 3.9 e 3.13 a cada push, cerca de 90 sobre essas fronteiras (links simbólicos e `..` em arquivos compactados, entidades XML, segredos fora da linha de comando, as ferramentas permitidas aos agentes). [docs/self-tests.md](../../docs/self-tests.md)
+A ferramenta testa a si mesma: 587 testes offline em Python 3.9 e 3.13 a cada push, cerca de 90 sobre essas fronteiras (links simbólicos e `..` em arquivos compactados, entidades XML, segredos fora da linha de comando, as ferramentas permitidas aos agentes). [docs/self-tests.md](../../docs/self-tests.md)
 
 ## Como adotar
 

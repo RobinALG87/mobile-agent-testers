@@ -1,9 +1,13 @@
 """Merges every results/<persona>/findings.json of a collected run into one
-Markdown summary, most severe first, with how many personas hit each issue.
+Markdown summary, with how many personas hit each issue, and what backs it.
 
-By default only identical titles are merged, and no model is called. With
-SUMMARY_GROUPING=1 and the `claude` CLI installed, Claude also groups the reports
-that describe the same bug in other words or in another language: one call on
+No model is called by default: scripts/triage.py merges the reports whose titles
+say the same thing, gives each issue a class, and says what backs it besides the
+agent's word (a crash in the log, a text found on the screenshot...). An issue
+backed by a crash comes first, one that cites no screenshot comes last, and the
+rest follows the severity given by the agents, which is never changed.
+With SUMMARY_GROUPING=1 and the `claude` CLI installed, Claude groups them instead,
+also when nothing in the words is alike: one call on
 your own Claude login (Sonnet, a few cents for about 50 reports). Only the report
 titles, screens and severities are sent.
 A reproduction run (bug_report input, briefs/reproduce.md) starts with a table:
@@ -17,6 +21,9 @@ import json, math, os, re, shutil, stat, subprocess, sys
 from collections import defaultdict
 from pathlib import Path
 from statistics import median
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import triage  # noqa: E402
 
 ORDER = {"blocker": 0, "major": 1, "minor": 2, "cosmetic": 3}
 RESULTS = ("yes", "unclear", "no")   # answers of briefs/reproduce.md, in table order
@@ -72,8 +79,8 @@ def _regular_under(root, path):
     return resolved if root_resolved in resolved.parents else None
 
 
-def per_persona(run_dir):
-    """(persona, content of its findings.json) for each persona of a collected run."""
+def per_persona(run_dir, folders=False):
+    """(persona, content of its findings.json) for each persona of a collected run, and its folder when asked."""
     root = Path(run_dir)
     for f in sorted(root.glob("*/results/*/findings.json")):
         target = _regular_under(root, f)
@@ -84,7 +91,22 @@ def per_persona(run_dir):
         except (OSError, ValueError):
             continue
         if isinstance(data, dict):
-            yield f.parent.name, data
+            yield (f.parent.name, data, f.parent) if folders else (f.parent.name, data)
+
+
+def load_facts(run_dir):
+    """facts.json (scripts/run_facts.py) of each persona, also of one that wrote no report."""
+    root, facts = Path(run_dir), []
+    for f in sorted(root.glob("*/results/*/facts.json")):
+        target = _regular_under(root, f)
+        try:
+            data = json.loads(target.read_text(encoding="utf-8")) if target else None
+        except (OSError, ValueError):
+            continue
+        parts = [data.get(k) for k in ("agent", "screens", "app")] if isinstance(data, dict) else []
+        if parts and all(isinstance(p, dict) for p in parts):
+            facts.append({"persona": f.parent.name, "agent": parts[0], "screens": parts[1], "app": parts[2]})
+    return facts
 
 
 def number(x):
@@ -106,17 +128,19 @@ def text(x, default=""):
 
 def load(run_dir):
     findings, scores = [], []
-    for persona, data in per_persona(run_dir):
+    for persona, data, folder in per_persona(run_dir, folders=True):
         if number(data.get("score")) is not None:
             scores.append(data["score"])
         issues = data.get("issues")
-        for i in issues if isinstance(issues, list) else []:
-            if not isinstance(i, dict):
-                continue
+        issues = [i for i in issues if isinstance(i, dict)] if isinstance(issues, list) else []
+        run = triage.tester(folder) if issues else None
+        for i in issues:
+            title, shots = text(i.get("title"), "?"), triage.cited(i)
+            evidence, replayed = triage.back(title, shots, run)
             findings.append({"id": len(findings) + 1, "persona": persona,
                              "severity": text(i.get("severity"), "?").lower(),
-                             "title": text(i.get("title"), "?"),
-                             "screen": text(i.get("screen"))})
+                             "title": title, "screen": text(i.get("screen")), "shots": shots,
+                             "evidence": evidence, "replayed": replayed})
     return findings, scores
 
 
@@ -238,12 +262,50 @@ def render_walkthrough(rows):
     return lines + [""]
 
 
-def group_by_title(findings):
-    groups = {}
-    for f in findings:
-        g = groups.setdefault(f["title"].lower(), {"title": f["title"], "class": "", "ids": []})
-        g["ids"].append(f["id"])
-    return list(groups.values())
+def render_agents(facts, findings):
+    """How each agent did, so that a lost agent is not read as a bug, and the crashes the system logged."""
+    rows = [f for f in facts if f["agent"].get("ended")]
+    lines = []
+    if rows:
+        lost = sum(f["agent"]["ended"] != "ok" for f in rows)
+        lines += ["## How each agent did", "",
+                  f"{len(rows) - lost} of {len(rows)} agents finished their session. "
+                  "These come from the tools, not from what the agents wrote.", "",
+                  "| Persona | Ended | Turns | Cost | Screenshots | Different | Actions with no effect |", "|---|---|---|---|---|---|---|"]
+        for f in sorted(rows, key=lambda f: (f["agent"]["ended"] == "ok", f["persona"])):
+            cost = number(f["agent"].get("costUsd"))
+            counts = [num(number(f["screens"].get(k))) for k in ("taken", "distinct", "actionsWithNoEffect")]
+            lines.append(f"| {f['persona']} | {cell(f['agent']['ended'])} | {num(number(f['agent'].get('turns')))} "
+                         f"| {'' if cost is None else f'${cost:.2f}'} | {' | '.join(counts)} |")
+        lines.append("")
+    problems = [(f["persona"], p) for f in facts for p in (f["app"].get("problems") or []) if isinstance(p, dict)]
+    if problems:
+        lines += ["## Crashes the system logged", "", "| Persona | What | Seen at screenshot | In a report |", "|---|---|---|---|"]
+        for persona, p in problems:
+            told = any(f["persona"] == persona and p.get("screen") in f.get("shots", ()) for f in findings)
+            lines.append(f"| {persona} | {'not responding' if p.get('kind') == 'not_responding' else 'crash'} "
+                         f"| {cell(p.get('screen') or 'after the last one')} | {'yes' if told else 'no'} |")
+        lines.append("")
+    return lines
+
+
+def group_by_words(findings):
+    """The groups of scripts/triage.py: same words in the titles, and no model."""
+    places, maybe = triage.group(findings)
+    groups = []
+    for n, place in enumerate(places):
+        fs = [findings[i] for i in place]
+        first = min(fs, key=lambda f: ORDER.get(f["severity"], 9))   # the title of the most severe report
+        kinds = [k for k in (triage.kind_of(f["title"]) for f in [first] + fs) if k != "other"]
+        groups.append({"title": first["title"], "class": kinds[0] if kinds else "", "ids": [f["id"] for f in fs],
+                       "maybe": maybe.get(n, [])})
+    return groups
+
+
+def backed(reports):
+    """The strongest evidence behind the reports of one issue, and whether a replay got there again."""
+    known = [r["evidence"] for r in reports if r.get("evidence") in triage.EVIDENCE]
+    return min(known, key=triage.EVIDENCE.index, default="none"), any(r.get("replayed") for r in reports)
 
 
 def as_id(x):
@@ -271,7 +333,7 @@ def group_with_claude(findings):
         text = json.loads(out.stdout).get("result", "")
         groups = json.loads(re.search(r"\{.*\}", text, re.S).group(0))["groups"]
     except Exception as e:  # no login, usage limit, timeout, not JSON...
-        print(f"Claude grouping skipped ({type(e).__name__}): identical titles only", file=sys.stderr)
+        print(f"Claude grouping skipped ({type(e).__name__}): grouped by the words of the titles", file=sys.stderr)
         return None
     valid, seen, result = {f["id"] for f in findings}, set(), []
     for g in groups if isinstance(groups, list) else []:
@@ -295,26 +357,36 @@ def cell(s):
     return str(s).replace("|", "\\|").replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
 
 
-def render(findings, scores, groups, by_claude, repro=None, walk=None):
+def rank(row):
+    """A crash the system logged first, what cites no screenshot last, else as the agents rated it."""
+    proof = {"crash": 0, "none": 2}.get(row["evidence"], 1)
+    return proof, ORDER.get(row["sev"], 9), -len(row["personas"]), row["title"].lower()
+
+
+def render(findings, scores, groups, by_claude, repro=None, walk=None, facts=()):
     by_id = {f["id"]: f for f in findings}
     rows = []
     for g in groups:
         fs = [by_id[i] for i in g["ids"]]
+        evidence, replayed = backed(fs)
         rows.append({"title": g["title"] or fs[0]["title"], "class": g["class"] or "other", "reports": fs,
+                     "evidence": evidence, "replayed": replayed, "maybe": g.get("maybe") or [],
                      "personas": sorted({f["persona"] for f in fs}),
                      "sev": min((f["severity"] for f in fs), key=lambda s: ORDER.get(s, 9)),
                      "screens": sorted({f["screen"] for f in fs if f["screen"]})})
-    rows.sort(key=lambda r: (ORDER.get(r["sev"], 9), -len(r["personas"]), r["title"].lower()))
+    in_order = list(rows)   # "maybe" gives places in groups
+    rows.sort(key=rank)
     personas = sorted({f["persona"] for f in findings})
     lines, reproduced = ["# Agent test summary", ""], bool(repro and repro[0])
     if reproduced:
         lines += render_reproduction(*repro)
     if walk:
         lines += render_walkthrough(walk)
+    about_agents = render_agents(facts, findings)
     if reproduced or walk:
         lines += ["## Everything else the agents reported" if reproduced else "## Issues", ""]
         if not findings:
-            return "\n".join(lines + ["Nothing else." if reproduced else "No issues reported."]) + "\n"
+            return "\n".join(lines + ["Nothing else." if reproduced else "No issues reported."] + ([""] + about_agents[:-1] if about_agents else [])) + "\n"
     head = f"{len(findings)} reports from {len(personas)} personas"
     if scores:
         head += f", average score {sum(scores) / len(scores):.1f}/10"
@@ -324,15 +396,16 @@ def render(findings, scores, groups, by_claude, repro=None, walk=None):
         lines.append(f"Claude grouped them into {len(rows)} distinct issues: {alone} found by one persona "
                      f"only, {len(rows) - alone} by several. Open the screenshots before you trust a group.")
     elif findings:
-        lines.append("Only identical titles are merged: run again with SUMMARY_GROUPING=1 and the claude CLI "
-                     "(one call on your Claude login, a few cents) to group the reports "
-                     "that describe the same bug.")
-    extra = (" Class |", "---|") if by_claude else ("", "")
-    lines += ["", "| Severity | Issue | Personas | Screen |" + extra[0], "|---|---|---|---|" + extra[1]]
+        lines.append(f"Merged by the words of their titles into {len(rows)} issues, with no model. Some of them are still "
+                     "the same bug: SUMMARY_GROUPING=1 with the claude CLI (one call on your Claude login, a few cents) "
+                     "groups them by meaning.")
+    if findings:
+        lines.append("Severity is the agent's opinion. Evidence is what the tools found: see docs/triage.md.")
+    lines += ["", "| Severity | Issue | Personas | Screen | Class | Evidence |", "|---|---|---|---|---|---|"]
     for r in rows:
         lines.append(f"| {cell(r['sev'])} | {cell(r['title'])} | {len(r['personas'])} ({', '.join(r['personas'])}) "
-                     f"| {cell(', '.join(r['screens']))} |" + (f" {r['class']} |" if by_claude else ""))
-    if by_claude:
+                     f"| {cell(', '.join(r['screens']))} |" f" {r['class']} | {r['evidence']}{', replayed' if r['replayed'] else ''} |")
+    if rows:
         classes = defaultdict(lambda: [0, set()])
         for r in rows:
             classes[r["class"]][0] += 1
@@ -347,6 +420,12 @@ def render(findings, scores, groups, by_claude, repro=None, walk=None):
             for r in merged:
                 lines.append(f"- **{cell(r['title'])}**")
                 lines += [f"  - {f['persona']} ({cell(f['severity'])}): {cell(f['title'])}" for f in r["reports"]]
+        pairs = {tuple(sorted((n, m))) for n, r in enumerate(in_order) for m in r["maybe"]}
+        if pairs:
+            lines += ["", "## Maybe the same bug", "", "Alike, but not enough to merge them.", ""]
+            lines += [f"- {cell(in_order[n]['title'])} / {cell(in_order[m]['title'])}" for n, m in sorted(pairs)]
+    if about_agents:
+        lines += [""] + about_agents[:-1]
     if credit():
         lines += ["", credit()]
     return "\n".join(lines) + "\n"
@@ -359,8 +438,8 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     findings, scores = load(sys.argv[1])
     groups = group_with_claude(findings)
-    print(render(findings, scores, groups or group_by_title(findings), groups is not None,
-                 load_reproduction(sys.argv[1]), load_walkthrough(sys.argv[1])), end="")
+    print(render(findings, scores, groups or group_by_words(findings), groups is not None,
+                 load_reproduction(sys.argv[1]), load_walkthrough(sys.argv[1]), load_facts(sys.argv[1])), end="")
 
 
 if __name__ == "__main__":

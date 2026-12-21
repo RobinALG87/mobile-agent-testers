@@ -166,5 +166,6 @@ With the short system prompt as well, every turn now starts with about 2,900 tok
 With `map=robot+haiku` (Android, [docs/dashboard.md](dashboard.md)), the robot maps what it can with no model, Claude Haiku tries the forms the robot could not pass, and your `model` (Sonnet by default) is called only when Haiku opened no screen the robot had not found. `map-stats.json` keeps the cost of each try apart. How often Haiku gets through a form on its own has not been measured yet.
 
 - Fewer phones: pick the devices that matter to you (`-f android_personas=anna,malik`).
+- A hard limit: an agent stops at $3 by default, or at the `MAX_BUDGET_USD` repository variable ([docs/ci.md](ci.md)). Claude Code only.
 - Shorter sessions: your brief can lower the budget of about 30 actions.
-- The summary calls no model by default. With `SUMMARY_GROUPING=1` it groups duplicates with your local `claude` CLI, and `SUMMARY_MODEL=haiku` makes that call cheaper.
+- The summary calls no model by default: it merges the reports whose titles say the same ([docs/triage.md](triage.md)). With `SUMMARY_GROUPING=1` it groups duplicates with your local `claude` CLI, and `SUMMARY_MODEL=haiku` makes that call cheaper.

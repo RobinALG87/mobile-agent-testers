@@ -3,7 +3,7 @@
 The workflow's logs are public, so this reads results/agent-output.json and
 results/agent-errors.txt (both encrypted later with the rest of the results)
 and only prints a status: finished, out of actions, usage limit, refused token
-or key, no API credit, rate limit, overloaded API, or no output.
+or key, no API credit, rate limit, overloaded API, spending limit, or no output.
 
 On GitHub Actions (GITHUB_ACTIONS=true) it adds an annotation for each problem,
 shown on the run page, and one row to the job summary. Elsewhere, like in
@@ -34,6 +34,8 @@ PROBLEMS = {
                    "Requests were refused for too long (429). Run fewer personas at once."),
     "overloaded": ("warning", "stopped because the model API was overloaded",
                    "The API answered 529 for too long. Run it again later."),
+    "max_budget": ("warning", "stopped at its spending limit",
+                   "The agent reached MAX_BUDGET_USD before its report. Raise that repository variable, or narrow the brief."),
     "no_output": ("error", "produced no output",
                   "The agent wrote no result: see results/agent-errors.txt in the decrypted results."),
     "error": ("warning", "stopped on an error",
@@ -67,6 +69,8 @@ def classify(output_path, errors_path):
             return "finished", details
         if data.get("subtype") == "error_max_turns":
             return "max_turns", details
+        if data.get("subtype") == "error_max_budget_usd":
+            return "max_budget", details
     result = data.get("result") if isinstance(data, dict) else raw
     text = ("" if result is None else str(result)) + "\n" + errors
     for status, pattern in PATTERNS:

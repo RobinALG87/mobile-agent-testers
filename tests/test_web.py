@@ -233,6 +233,7 @@ EXPECTED_READ_RULES = [
     "Read(briefs/**)",
     "Read(personas.json)",
     "Read(bug_report.md)",
+    "Read(test_account.md)",   # the TEST_ACCOUNT secret, for the app under test (scripts/tester_env.sh)
     "Read(results/**)",
 ]
 
@@ -245,6 +246,7 @@ class RunAgentToolScope(unittest.TestCase):
             bin_dir.mkdir()
             (work / "scripts" / "web").mkdir(parents=True)
             shutil.copy(ROOT / "scripts" / "llm_env.sh", work / "scripts" / "llm_env.sh")
+            shutil.copy(ROOT / "scripts" / "tester_env.sh", work / "scripts" / "tester_env.sh")
             shutil.copy(ROOT / "scripts" / "web" / "run_agent.sh", work / "scripts" / "web" / "run_agent.sh")
             shutil.copy(ROOT / "SYSTEM_PROMPT.md", work / "SYSTEM_PROMPT.md")   # read by llm_env.sh
 

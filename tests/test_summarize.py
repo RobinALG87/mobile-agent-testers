@@ -53,11 +53,11 @@ class Summary(unittest.TestCase):
         self.assertEqual(len(summarize.load(self.tmp.name)[0]), 5)
 
     def test_identical_titles_merge_whatever_the_case(self):
-        groups = summarize.group_by_title(self.findings)
+        groups = summarize.group_by_words(self.findings)
         self.assertEqual(sorted(len(g["ids"]) for g in groups), [1, 2, 2])
 
     def test_most_severe_first_then_most_personas(self):
-        md = summarize.render(self.findings, self.scores, summarize.group_by_title(self.findings), False)
+        md = summarize.render(self.findings, self.scores, summarize.group_by_words(self.findings), False)
         table = [line for line in md.splitlines() if line.startswith("| ") and "Severity" not in line]
         self.assertTrue(table[0].startswith("| blocker | App crashes on rotate \\| landscape"))
         self.assertTrue(table[1].startswith("| major | Send button cut at large text | 2 (anna, noah)"))
@@ -160,13 +160,13 @@ class Summary(unittest.TestCase):
 
     def test_credit_line_and_how_to_remove_it(self):
         line = f"Tested with [mobile-agent-testers]({summarize.REPO})."
-        groups = summarize.group_by_title(self.findings)
+        groups = summarize.group_by_words(self.findings)
         with mock.patch.dict(os.environ, {"SUMMARY_CREDIT": "1"}):
             self.assertTrue(summarize.render(self.findings, [6, 8, 7], groups, False).endswith("\n\n" + line + "\n"))
         with mock.patch.dict(os.environ, {"SUMMARY_CREDIT": "0"}):
             out = summarize.render(self.findings, [6, 8, 7], groups, False)
             self.assertNotIn("mobile-agent-testers", out)
-            self.assertTrue(out.endswith("|\n"))
+            self.assertFalse(out.endswith("\n\n"))
 
     def test_mixed_case_severity_is_normalized_for_summary_and_notify(self):
         import notify  # local import to avoid circular import with test_notify
@@ -180,13 +180,13 @@ class Summary(unittest.TestCase):
                     {"title": "Crash on Save | Cancel", "severity": "minor", "screen": "Editor"}]},
             })
             findings, scores = summarize.load(d)
-            md = summarize.render(findings, scores, summarize.group_by_title(findings), False)
+            md = summarize.render(findings, scores, summarize.group_by_words(findings), False)
             msg = notify.message(findings, scores)
-        table = [line for line in md.splitlines() if line.startswith("| ") and "Severity" not in line]
+        table = [line for line in md.splitlines() if line.startswith("| ") and "Severity" not in line][:3]
         self.assertEqual(table, [
-            "| blocker | Crash on Save \\| Cancel | 2 (anna, malik) | Editor |",
-            "| major | Tiny button | 1 (anna) | Settings |",
-            "| cosmetic | Typo in footer | 1 (anna) | Home |",
+            "| blocker | Crash on Save \\| Cancel | 2 (anna, malik) | Editor | crash | none |",
+            "| major | Tiny button | 1 (anna) | Settings | other | none |",
+            "| cosmetic | Typo in footer | 1 (anna) | Home | other | none |",
         ])
         msg_lines = [line for line in msg.splitlines() if line.startswith("- ")]
         self.assertEqual(msg_lines, [
@@ -215,7 +215,7 @@ class Summary(unittest.TestCase):
                 "malik": {"score": 8, "issues": 123},
             })
             findings, scores = summarize.load(d)
-            md = summarize.render(findings, scores, summarize.group_by_title(findings), False)
+            md = summarize.render(findings, scores, summarize.group_by_words(findings), False)
         self.assertEqual([(f["title"], f["severity"], f["screen"]) for f in findings], [
             ("Clipped button", "minor", "02, 03"),
             ("Blank page", "major", "2"),
@@ -294,7 +294,7 @@ class Reproduction(unittest.TestCase):
 
     def test_table_comes_first_yes_then_unclear_then_no(self):
         findings, scores = summarize.load(self.tmp.name)
-        md = summarize.render(findings, scores, summarize.group_by_title(findings), False,
+        md = summarize.render(findings, scores, summarize.group_by_words(findings), False,
                               summarize.load_reproduction(self.tmp.name))
         self.assertTrue(md.startswith("# Agent test summary\n\n## Reproduction\n"))
         self.assertIn("Reproduced on 1 of 3 devices, not reproduced on 1, unclear on 1.", md)
@@ -313,7 +313,7 @@ class Reproduction(unittest.TestCase):
             write_run(d, FINDINGS)
             rows, _ = summarize.load_reproduction(d)
             findings, scores = summarize.load(d)
-            md = summarize.render(findings, scores, summarize.group_by_title(findings), False, (rows, ""))
+            md = summarize.render(findings, scores, summarize.group_by_words(findings), False, (rows, ""))
         self.assertEqual(rows, [])
         self.assertNotIn("Reproduction", md)
 
@@ -398,7 +398,7 @@ class Walkthrough(unittest.TestCase):
 
     def test_walkthrough_and_improvements_come_before_the_issues(self):
         findings, scores = summarize.load(self.tmp.name)
-        md = summarize.render(findings, scores, summarize.group_by_title(findings), False, ([], ""), self.rows)
+        md = summarize.render(findings, scores, summarize.group_by_words(findings), False, ([], ""), self.rows)
         self.assertTrue(md.startswith("# Agent test summary\n\n## Walkthrough\n"))
         self.assertIn("Goal reached: yes for 1, partly for 1, no for 0 of 2 personas. Median: 21.5 actions.", md)
         people = [line.split(" | ")[0][2:] for line in md.splitlines() if line.startswith(("| anna", "| noah"))]
@@ -417,7 +417,7 @@ class Walkthrough(unittest.TestCase):
             write_run(d, FINDINGS)
             rows = summarize.load_walkthrough(d)
             findings, scores = summarize.load(d)
-            md = summarize.render(findings, scores, summarize.group_by_title(findings), False, ([], ""), rows)
+            md = summarize.render(findings, scores, summarize.group_by_words(findings), False, ([], ""), rows)
         self.assertEqual(rows, [])
         self.assertNotIn("Walkthrough", md)
         self.assertNotIn("## Issues", md)

@@ -77,7 +77,7 @@ Diukur pada 30 agen Sonnet dari dua run terbesar yang dipublikasikan ([LocalSend
 
 - **Pemakaian model per ponsel:** median $0,27, persentil ke-90 $0,48, tertinggi $0,56. Sejak pemangkasan cache dan alat pada Desember, agen LocalSend yang sama berbiaya $0,14 masing-masing ([halaman biaya](../../docs/runs/cost-2026-12.md)). Dengan langganan Claude, ini dihitung ke pemakaian paket Anda.
 - **Waktu agen per ponsel:** median 4 menit, persentil ke-90 8 menit, ditambah build dan booting tiap perangkat. Runner GitHub gratis untuk repo publik; di repo privat, menit macOS dihitung sepuluh kali.
-- **Aturan berhenti:** paling banyak 400 giliran per agen, 120 menit per job, host di `block_hosts` diblokir di dalam ponsel.
+- **Aturan berhenti:** paling banyak $3 dan 400 giliran per agen, tidak ada tangkapan layar lagi setelah 12 berturut-turut tanpa hal baru, 120 menit per job, host di `block_hosts` diblokir di dalam ponsel. Sebuah run hanya memberi peringatan, kecuali Anda memilih apa yang membuatnya merah ([docs/ci.md](../../docs/ci.md)).
 - **Run berulang:** 10 persona yang sama dijalankan dua kali menghabiskan $2,19 dan $2,08; jalur yang disimpan, diputar ulang pada build yang tidak berubah, memberi hasil yang direkamnya 137 kali dari 140; laporan yang berasal dari penyiapan tes, bukan dari aplikasi: 4 dari 103 di LocalSend, 17 dari 83 di AnkiDroid. Apakah dua run menemukan bug yang sama belum diukur. Setiap angka beserta run-nya: [catatan keandalan](../../docs/reliability.md) (dalam bahasa Inggris).
 
 Apa yang paling sering rusak, dan bagaimana setiap kasus muncul di halaman run alih-alih lolos diam-diam: [docs/failure-modes.md](../../docs/failure-modes.md). Memutar ulang jalur agen masih eksperimental: 4 dari 10 lolos pada percobaan pertama di LocalSend, 0 dari 10 di AnkiDroid, karena layar yang hanya muncul saat pertama kali dibuka menghentikannya.
@@ -86,7 +86,7 @@ Apa yang paling sering rusak, dan bagaimana setiap kasus muncul di halaman run a
 
 Aplikasi yang diuji dianggap tidak tepercaya. Setiap agen hanya bisa memakai alat dari brief-nya (`adb` di emulatornya sendiri yang sekali pakai, skrip tangkapan layar, skrip mengetik) dan hanya menulis di bawah `results/`. Laporan, tangkapan layar, dan trace dienkripsi di runner dengan kunci publik Anda; log publik hanya menampilkan jumlah dan status. Tidak ada server dan tidak ada yang ditambahkan ke aplikasi Anda. Komponen dan batas kepercayaan: [docs/architecture.md](../../docs/architecture.md). Melaporkan kerentanan: [SECURITY.md](../../SECURITY.md).
 
-Alat ini juga menguji dirinya sendiri: 421 tes offline di Python 3.9 dan 3.13 setiap push, sekitar 90 di antaranya pada batas-batas ini (symlink dan `..` di arsip, entitas XML, rahasia tidak pernah di baris perintah, alat yang diizinkan untuk agen). [docs/self-tests.md](../../docs/self-tests.md)
+Alat ini juga menguji dirinya sendiri: 587 tes offline di Python 3.9 dan 3.13 setiap push, sekitar 90 di antaranya pada batas-batas ini (symlink dan `..` di arsip, entitas XML, rahasia tidak pernah di baris perintah, alat yang diizinkan untuk agen). [docs/self-tests.md](../../docs/self-tests.md)
 
 ## Cara mengadopsi
 

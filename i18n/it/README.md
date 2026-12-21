@@ -76,7 +76,7 @@ Misurato sui 30 agenti Sonnet delle due più grandi esecuzioni pubblicate ([Loca
 
 - **Uso del modello per telefono:** mediana 0,27 $, 90° percentile 0,48 $, massimo 0,56 $. Dai tagli di cache e strumenti di dicembre, gli stessi agenti di LocalSend costano 0,14 $ ciascuno ([pagina dei costi](../../docs/runs/cost-2026-12.md)). Con un abbonamento Claude conta invece sull'uso del tuo piano.
 - **Tempo dell'agente per telefono:** mediana 4 minuti, 90° percentile 8 minuti, più la build e l'avvio di ogni dispositivo. I runner di GitHub sono gratuiti per i repo pubblici; in un repo privato i minuti macOS contano dieci volte.
-- **Regole di arresto:** al massimo 400 turni per agente, 120 minuti per job, e gli host di `block_hosts` bloccati dentro il telefono.
+- **Regole di arresto:** al massimo 3 $ e 400 turni per agente, niente altri screenshot dopo 12 di fila senza novità, 120 minuti per job, e gli host di `block_hosts` bloccati dentro il telefono. Un'esecuzione avvisa soltanto, a meno che tu scelga che cosa la rende rossa ([docs/ci.md](../../docs/ci.md)).
 - **Esecuzioni ripetute:** le stesse 10 persona, lanciate due volte, sono costate 2,19 $ e 2,08 $; i percorsi salvati, rieseguiti su una build invariata, hanno dato ciò che avevano registrato 137 volte su 140; segnalazioni venute dalla configurazione del test e non dall'app: 4 su 103 su LocalSend, 17 su 83 su AnkiDroid. Se due esecuzioni trovano gli stessi bug non è ancora misurato. Ogni numero con la sua esecuzione: [il registro di affidabilità](../../docs/reliability.md) (in inglese).
 
 Cosa si rompe più spesso, e come ogni caso compare nella pagina dell'esecuzione invece di passare in silenzio: [docs/failure-modes.md](../../docs/failure-modes.md). Rieseguire il percorso di un agente è sperimentale: 4 su 10 sono passati al primo colpo su LocalSend, 0 su 10 su AnkiDroid, dove li ferma una schermata mostrata solo al primo avvio.
@@ -85,7 +85,7 @@ Cosa si rompe più spesso, e come ogni caso compare nella pagina dell'esecuzione
 
 L'app sotto test è considerata non affidabile. Ogni agente può usare solo gli strumenti del suo brief (`adb` sul proprio emulatore usa e getta, uno script per gli screenshot, uno per la digitazione) e scrivere solo in `results/`. Report, screenshot e tracce sono cifrati sul runner con la tua chiave pubblica; il log pubblico mostra solo conteggi e stati. Non c'è nessun server e alla tua app non viene aggiunto nulla. Componenti e confini di fiducia: [docs/architecture.md](../../docs/architecture.md). Segnalare una vulnerabilità: [SECURITY.md](../../SECURITY.md).
 
-Lo strumento testa se stesso: 421 test offline su Python 3.9 e 3.13 a ogni push, circa 90 su questi confini (symlink e `..` negli archivi, entità XML, segreti mai sulla riga di comando, gli strumenti consentiti agli agenti). [docs/self-tests.md](../../docs/self-tests.md)
+Lo strumento testa se stesso: 587 test offline su Python 3.9 e 3.13 a ogni push, circa 90 su questi confini (symlink e `..` negli archivi, entità XML, segreti mai sulla riga di comando, gli strumenti consentiti agli agenti). [docs/self-tests.md](../../docs/self-tests.md)
 
 ## Adottarlo
 

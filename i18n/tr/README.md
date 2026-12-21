@@ -81,7 +81,7 @@ Yayımlanan en büyük iki çalıştırmanın 30 Sonnet ajanı üzerinde, her aj
 
 - **Telefon başına model kullanımı:** medyan 0,27 $, 90. yüzdelik 0,48 $, en yüksek 0,56 $. Aralık ayındaki önbellek ve araç kısıtlamalarından beri aynı LocalSend ajanlarının her biri 0,14 $ tutuyor ([maliyet sayfası](../../docs/runs/cost-2026-12.md)). Claude aboneliğinde bu, planınızın kullanımından düşülür.
 - **Telefon başına ajan süresi:** medyan 4 dakika, 90. yüzdelik 8 dakika, artı derleme ve her cihazın açılışı. GitHub runner'ları herkese açık repolar için ücretsizdir; özel bir repoda macOS dakikaları on kat sayılır.
-- **Durdurma kuralları:** ajan başına en fazla 400 tur, iş başına 120 dakika, `block_hosts` içindeki sunucular telefonda engellenir.
+- **Durdurma kuralları:** ajan başına en fazla 3 $ ve 400 tur, art arda 12 ekran görüntüsünde yeni bir şey yoksa başka görüntü alınmaz, iş başına 120 dakika, `block_hosts` içindeki sunucular telefonda engellenir. Neyin kırmızıya çevireceğini siz seçmedikçe çalışma yalnızca uyarır ([docs/ci.md](../../docs/ci.md)).
 - **Tekrarlanan çalıştırmalar:** aynı 10 persona iki kez çalıştırıldığında 2,19 $ ve 2,08 $ tuttu; değişmemiş bir build üzerinde yeniden oynatılan kayıtlı yollar 140 seferin 137'sinde kaydettiğini verdi; uygulamadan değil test kurulumundan gelen raporlar: LocalSend'de 103'te 4, AnkiDroid'de 83'te 17. İki çalıştırmanın aynı hataları bulup bulmadığı henüz ölçülmedi. Her sayı kendi çalıştırmasıyla: [güvenilirlik kaydı](../../docs/reliability.md) (İngilizce).
 
 En sık ne bozulur ve her durum sessizce geçmek yerine çalıştırma sayfasında nasıl görünür: [docs/failure-modes.md](../../docs/failure-modes.md). Bir ajanın yolunu yeniden oynatmak deneyseldir: LocalSend'de 10 yoldan 4'ü ilk seferde geçti, AnkiDroid'de 0'ı; orada yalnızca ilk açılışta görünen bir ekran onları durduruyor.
@@ -90,7 +90,7 @@ En sık ne bozulur ve her durum sessizce geçmek yerine çalıştırma sayfasın
 
 Test edilen uygulama güvenilmez kabul edilir. Her ajan yalnızca brief'indeki araçları kullanabilir (kendi tek kullanımlık emülatöründe `adb`, bir ekran görüntüsü betiği, bir yazma betiği) ve yalnızca `results/` altına yazabilir. Raporlar, ekran görüntüleri ve izler runner üzerinde açık anahtarınızla şifrelenir; herkese açık log yalnızca sayıları ve durumları gösterir. Sunucu yoktur ve uygulamanıza hiçbir şey eklenmez. Bileşenler ve güven sınırları: [docs/architecture.md](../../docs/architecture.md). Bir güvenlik açığı bildirmek için: [SECURITY.md](../../SECURITY.md).
 
-Araç kendini de test eder: her push'ta Python 3.9 ve 3.13 üzerinde 421 çevrimdışı test, yaklaşık 90'ı bu sınırlar üzerine (arşivlerde sembolik bağlar ve `..`, XML varlıkları, komut satırına hiç düşmeyen gizli anahtarlar, ajanlara izin verilen araçlar). [docs/self-tests.md](../../docs/self-tests.md)
+Araç kendini de test eder: her push'ta Python 3.9 ve 3.13 üzerinde 587 çevrimdışı test, yaklaşık 90'ı bu sınırlar üzerine (arşivlerde sembolik bağlar ve `..`, XML varlıkları, komut satırına hiç düşmeyen gizli anahtarlar, ajanlara izin verilen araçlar). [docs/self-tests.md](../../docs/self-tests.md)
 
 ## Benimseme
 

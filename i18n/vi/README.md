@@ -81,7 +81,7 @@ Mọi input (build, brief, báo cáo bug, model rẻ hơn, tham số build, vide
 
 - **Chi phí mô hình mỗi điện thoại:** trung vị 0,27 $, phân vị 90 là 0,48 $, cao nhất 0,56 $. Từ khi cắt giảm cache và công cụ vào tháng 12, cùng các agent LocalSend đó tốn 0,14 $ mỗi agent ([trang chi phí](../../docs/runs/cost-2026-12.md)). Với gói Claude, phần này trừ vào hạn mức của gói.
 - **Thời gian agent mỗi điện thoại:** trung vị 4 phút, phân vị 90 là 8 phút, cộng thời gian build và khởi động từng thiết bị. Runner của GitHub miễn phí cho repo công khai; với repo riêng tư, mỗi phút macOS tính gấp mười lần.
-- **Quy tắc dừng:** tối đa 400 lượt mỗi agent, 120 phút mỗi job, các host trong `block_hosts` bị chặn bên trong điện thoại.
+- **Quy tắc dừng:** tối đa 3 USD và 400 lượt mỗi agent, không chụp thêm màn hình sau 12 ảnh liên tiếp không có gì mới, 120 phút mỗi job, các host trong `block_hosts` bị chặn bên trong điện thoại. Một lần chạy chỉ cảnh báo, trừ khi bạn chọn điều gì khiến nó báo đỏ ([docs/ci.md](../../docs/ci.md)).
 - **Các lần chạy lặp lại:** cùng 10 persona chạy hai lần tốn 2,19 $ và 2,08 $; các đường đi đã lưu, phát lại trên bản build không đổi, cho đúng kết quả đã ghi 137 lần trên 140; báo cáo đến từ thiết lập kiểm thử chứ không phải ứng dụng: 4 trên 103 với LocalSend, 17 trên 83 với AnkiDroid. Hai lần chạy có tìm ra cùng các bug hay không thì chưa đo. Mỗi con số kèm lần chạy của nó: [sổ độ tin cậy](../../docs/reliability.md) (tiếng Anh).
 
 Những gì hỏng thường gặp nhất, và mỗi trường hợp hiện ra trên trang lần chạy thay vì lặng lẽ cho qua: [docs/failure-modes.md](../../docs/failure-modes.md). Phát lại đường đi của agent còn là thử nghiệm: 4 trên 10 chạy được ngay lần đầu trên LocalSend, 0 trên 10 trên AnkiDroid, nơi một màn hình chỉ hiện ở lần mở đầu tiên chặn chúng lại.
@@ -90,7 +90,7 @@ Những gì hỏng thường gặp nhất, và mỗi trường hợp hiện ra t
 
 Ứng dụng được kiểm thử được coi là không đáng tin. Mỗi agent chỉ dùng được các công cụ trong brief của nó (`adb` trên emulator dùng một lần của riêng nó, một script chụp màn hình, một script gõ phím) và chỉ ghi vào `results/`. Báo cáo, ảnh chụp và trace được mã hóa trên runner bằng khóa công khai của bạn; log công khai chỉ hiện số lượng và trạng thái. Không có máy chủ và không có gì được thêm vào ứng dụng của bạn. Các thành phần và ranh giới tin cậy: [docs/architecture.md](../../docs/architecture.md). Báo cáo lỗ hổng: [SECURITY.md](../../SECURITY.md).
 
-Công cụ tự kiểm thử chính nó: 421 bài kiểm thử ngoại tuyến trên Python 3.9 và 3.13 ở mỗi lần push, khoảng 90 bài về các ranh giới này (symlink và `..` trong tệp nén, thực thể XML, bí mật không bao giờ nằm trên dòng lệnh, các công cụ được phép của agent). [docs/self-tests.md](../../docs/self-tests.md)
+Công cụ tự kiểm thử chính nó: 587 bài kiểm thử ngoại tuyến trên Python 3.9 và 3.13 ở mỗi lần push, khoảng 90 bài về các ranh giới này (symlink và `..` trong tệp nén, thực thể XML, bí mật không bao giờ nằm trên dòng lệnh, các công cụ được phép của agent). [docs/self-tests.md](../../docs/self-tests.md)
 
 ## Áp dụng
 

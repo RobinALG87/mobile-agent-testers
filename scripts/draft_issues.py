@@ -5,6 +5,8 @@ in GitHub Actions. Dry-run is the default: proposed titles and bodies are
 printed to stdout without calling `gh`. Pass --create --repo OWNER/REPO to open
 issues with `gh issue create` (prompts before each issue unless --yes is also
 given).
+When the agent's path was recorded (Android), the issue lists the actions that lead
+to the screenshot, from a fresh start. Typed texts show as TEXT_1, TEXT_2.
 Each issue ends with one line that names the tool; SUMMARY_CREDIT=0 removes it.
 
 Usage:
@@ -15,6 +17,7 @@ import argparse, json, re, shutil, stat, subprocess, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import triage  # noqa: E402
 from summarize import ORDER, credit, personas_by_id, phone  # noqa: E402
 
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+){1,2}$")
@@ -23,6 +26,7 @@ GROUP_HEADING_RE = re.compile(r"^-\s+\*\*(.+)\*\*\s*$")
 GROUP_REPORT_RE = re.compile(r"^\s+-\s+([^\s(]+)\s*\(([^)]+)\):\s*(.+?)\s*$")
 PNG_RE = re.compile(r"[^\s,()]+?\.png\b", re.I)
 GH_TIMEOUT = 60
+MAX_STEPS = 40   # a longer path helps nobody by hand: the trace has it
 
 
 def resolve_summary_path(source):
@@ -71,7 +75,7 @@ def parse_personas(cell_text):
 
 
 def parse_grouped_reports(lines):
-    """Reads `## Reports behind each grouped issue` produced when SUMMARY_GROUPING=1."""
+    """Reads `## Reports behind each grouped issue`."""
     grouped, in_section, current = {}, False, None
     for line in lines:
         s = line.strip()
@@ -104,6 +108,7 @@ def parse_summary(text):
         header = [c.lower() for c in cells] if cells else []
         if len(header) >= 4 and header[:4] == ["severity", "issue", "personas", "screen"]:
             has_class = len(header) >= 5 and header[4] == "class"
+            evidence_at = header.index("evidence") if "evidence" in header else None
             i += 1
             while i < len(lines):
                 row = split_row(lines[i])
@@ -118,6 +123,7 @@ def parse_summary(text):
                 personas = parse_personas(row[2])
                 screens = dedupe([s.strip() for s in row[3].split(",") if s.strip()])
                 issue_class = row[4].strip() if has_class and len(row) > 4 else ""
+                evidence = row[evidence_at].strip() if evidence_at is not None and len(row) > evidence_at else ""
                 key = title.lower()
                 if key in by_key:
                     item = by_key[key]
@@ -129,7 +135,7 @@ def parse_summary(text):
                         item["class"] = issue_class
                 else:
                     item = {"severity": severity, "title": title, "personas": personas, "screens": screens,
-                            "class": issue_class, "reports": list(grouped_reports.get(key, []))}
+                            "class": issue_class, "evidence": evidence, "reports": list(grouped_reports.get(key, []))}
                     by_key[key] = item
                     findings.append(item)
             break
@@ -231,6 +237,22 @@ def screenshots_for(finding, shot_index):
     return dedupe(paths)
 
 
+def steps_for(screenshots, run_dir):
+    """The actions to redo to see one of these screenshots: a path a replay did again first, then the shortest."""
+    shots = {}
+    for path in screenshots:   # <persona>/results/<persona>/05.png
+        shots.setdefault(Path(path).parent, set()).add(Path(path).stem)
+    root, found = Path(run_dir), []
+    for folder, names in shots.items():
+        trace = root / folder / "trace.json"
+        if folder.is_absolute() or ".." in folder.parts or not _is_contained_regular_file(trace, root, root.resolve()):
+            continue
+        path = triage.steps_to(root / folder, names)
+        if path and len(path[0]) <= MAX_STEPS:
+            found.append((not path[2], len(path[0]), folder.name, path))
+    return (min(found)[2], *min(found)[3]) if found else None
+
+
 def format_device(persona_id, personas_map):
     code = _inline_code(persona_id)
     info = personas_map.get(persona_id)
@@ -244,7 +266,7 @@ def format_device(persona_id, personas_map):
     return f"{code}, {device}" if device else (f"{code} ({details})" if details else code)
 
 
-def build_draft(finding, personas_map, shot_index):
+def build_draft(finding, personas_map, shot_index, run_dir=None):
     screenshots = screenshots_for(finding, shot_index)
     title = _one_line(finding["title"])
     severity = _one_line(finding["severity"])
@@ -255,10 +277,18 @@ def build_draft(finding, personas_map, shot_index):
         lines.append(f"**Screen:** {', '.join(screens)}")
     if issue_class:
         lines.append(f"**Class:** {issue_class}")
+    if _one_line(finding.get("evidence", "")):
+        lines.append(f"**Evidence:** {_one_line(finding['evidence'])}")
     n = len(finding["personas"])
     lines += ["", f"Found by {n} {'tester' if n == 1 else 'testers'}. Check the screenshots before triaging."]
     if finding["personas"]:
         lines += ["", "### Affected personas and devices"] + [f"- {format_device(p, personas_map)}" for p in finding["personas"]]
+    path = steps_for(screenshots, run_dir) if run_dir else None
+    if path:
+        persona, steps, screen, replayed = path
+        lines += ["", "### Steps to reproduce", f"Path of {_inline_code(persona)} to screenshot {_inline_code(screen)}. " + (
+            "A replay with no model got there again." if replayed else "No replay got there again: it may need another try."), ""]
+        lines += [f"{n}. {_one_line(step)}" for n, step in enumerate(steps, 1)]
     if finding.get("reports"):
         lines += ["", "### Agent reports"] + [
             f"- {_inline_code(r['persona'])} ({_one_line(r['severity'])}): {_one_line(r['title'])}"
@@ -372,7 +402,7 @@ def main(argv=None):
         return 0
 
     personas_map, shot_index = personas_by_id(), load_persona_screenshots(run_dir)
-    drafts = [build_draft(f, personas_map, shot_index) for f in findings]
+    drafts = [build_draft(f, personas_map, shot_index, run_dir) for f in findings]
     if not will_create:
         print(format_dry_run(drafts, repo=repo, labels=labels), end="")
         return 0

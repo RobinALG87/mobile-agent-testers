@@ -110,9 +110,14 @@ def replay_trace(trace_path, ecr, env, out, times, closed_group, run):
     values = typed_texts(trace_path, trace_id, env)
     tools = ecr_replay.tool_env(env, values, out / "replays-debug" / trace_path.stem)
     printed = []
+    app_id = str(first.get("appId", ""))
+    # with a fixture (scripts/fixtures.py), the harness clears the app, not the replay
+    played = device_state.keep_state(trace_path, app_id, out) if entry["freshState"] else trace_path
+    if played != trace_path:
+        entry["fixture"] = True
 
     def ecr_command(command, *more, limit=120, group=None):
-        args = ["node", ecr_replay.CLI, command, str(trace_path.resolve()), "--adapter", ecr_replay.ADAPTER, *more]
+        args = ["node", ecr_replay.CLI, command, str(played.resolve()), "--adapter", ecr_replay.ADAPTER, *more]
         if group:
             args = ["sg", group, "-c", shlex.join(args)]
         code, output = run(args, str(ecr), tools, limit)
@@ -121,7 +126,6 @@ def replay_trace(trace_path, ecr, env, out, times, closed_group, run):
 
     if ecr_command("validate") != 0:
         return dict(entry, status="invalid"), "\n".join(printed)
-    app_id = str(first.get("appId", ""))
     phone = {name: value for name, value in env.items() if not ecr_replay.SECRET.search(name)}   # for adb
     replays = []
     # One replay at a time, so that what the phone did can be read after each one (device_state.py)

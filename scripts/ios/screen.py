@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import a11y  # noqa: E402
 import color_filter  # noqa: E402
+import progress  # noqa: E402
 
 
 def run(*a):
@@ -95,12 +96,26 @@ def format_elements(els, wpt, hpt):
     return lines
 
 
+def bundle_of(report):
+    """The bundle id in the first line of a crash report, "" when it cannot be read."""
+    try:
+        with open(report, encoding="utf-8", errors="replace") as f:
+            head = json.loads(f.readline(20000))
+        return str(head.get("bundleID") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
 def main(argv=None):
     from PIL import Image
 
     args = sys.argv[1:] if argv is None else argv
     udid, app = os.environ["UDID"], os.environ.get("APP_ID", "")
     out, nn = Path(args[0]), args[1]
+    stop = progress.stopped()
+    if stop:
+        print(stop)
+        return
     out.mkdir(parents=True, exist_ok=True)
     raw = out / f"{nn}-raw.png"
     run("xcrun", "simctl", "io", udid, "screenshot", "--type=png", str(raw))
@@ -118,8 +133,10 @@ def main(argv=None):
     img.resize((max(1, round(img.size[0] / scale)), max(1, round(hpt)))).save(out / f"{nn}.png")
     raw.unlink()
     print(f"screenshot: {out}/{nn}.png ({wpt}x{round(hpt)} points; positions on the image = positions to tap)")
-    for line in format_elements(els, wpt, hpt):
+    listed = format_elements(els, wpt, hpt)
+    for line in listed:
         print(line)
+    check = None
     try:
         check = a11y.ios(tree, wpt, hpt)
         if check:
@@ -129,9 +146,15 @@ def main(argv=None):
     if app and app not in run("xcrun", "simctl", "spawn", udid, "launchctl", "list"):
         print("WARNING: the app is no longer running (crash or closed).")
     reports = Path.home() / "Library/Logs/DiagnosticReports"
+    crashed = []
     for p in (reports.glob("*.ips") if reports.exists() else []):
         if time.time() - p.stat().st_mtime < 120:
             print(f"CRASH REPORT: {p.name} (less than 2 min ago)")
+            if app and bundle_of(p) == app:
+                crashed.append({"kind": "crash", "id": p.name})
+    warning = progress.note(nn, listed, dict.fromkeys(t for _, label, value, _ in els for t in (label, value) if t), check, crashed)
+    if warning:
+        print(warning)
 
 
 if __name__ == "__main__":

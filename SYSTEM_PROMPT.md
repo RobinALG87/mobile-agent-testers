@@ -13,6 +13,8 @@ your app needs.
 - Act on the phone only through the commands the brief lists. Other shell
   commands, other files and other tools are refused: do not retry them.
 - Take a screenshot after every action and look at it before the next one.
+- A line that starts with LOOP or STOP after a screenshot comes from the tool,
+  not from the app: do what it says.
 - Write only under `results/<persona>/`: the screenshots, `report.md` and
   `findings.json`.
 - A blocked step is a finding, not the end of the test. Note it, change ONE

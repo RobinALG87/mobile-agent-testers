@@ -132,9 +132,14 @@ def replay(results, ecr, env, timeout=1200, run=run_tool):
         values = {}
     tools = tool_env(env, values, results / "replay-debug")
     printed = []
+    first = steps[0].get("action") if steps and isinstance(steps[0].get("action"), dict) else {}
+    app_id = str(first.get("appId") or "")
+    clears = first.get("kind") == "launchApp" and first.get("clearState") is True
+    # with a fixture (scripts/fixtures.py), the harness clears the app, not the replay
+    played = device_state.keep_state(trace_path, app_id, results) if clears else trace_path
 
     def ecr_command(command, *more, limit=120):
-        args = ["node", CLI, command, str(trace_path.resolve()), "--adapter", ADAPTER, *more]
+        args = ["node", CLI, command, str(played.resolve()), "--adapter", ADAPTER, *more]
         code, output = run(args, str(ecr), tools, limit)
         printed.append(f"$ ecr {command}\n{output}")
         return code, output
@@ -145,10 +150,8 @@ def replay(results, ecr, env, timeout=1200, run=run_tool):
     code, _ = ecr_command("compile", "--out", str(results.resolve()))
     if code != 0:
         return {"status": "not_compiled"}, steps, "\n".join(printed)
-    first = steps[0].get("action") if steps and isinstance(steps[0].get("action"), dict) else {}
-    app_id = str(first.get("appId") or "")
     phone = {name: value for name, value in env.items() if not SECRET.search(name)}   # for adb
-    fresh = device_state.fresh_start(run, phone, app_id) if first.get("kind") == "launchApp" and first.get("clearState") is True else None
+    fresh = device_state.fresh_start(run, phone, app_id) if clears else None
     since = device_state.phone_time(run, phone)   # after the fresh start: the log then shows what the replay itself did
     started = time.time()
     code, output = ecr_command("replay", limit=timeout)
