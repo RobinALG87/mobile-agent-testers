@@ -301,11 +301,11 @@ class ModelInput(unittest.TestCase):
         self.assertEqual(ANDROID.count("claude -p"), 1)
         self.assertEqual(ANDROID.count("agent_run \""), 2)
 
-    def test_ios_and_web_give_both_clis_the_same_allowed_list(self):
-        for platform in ("ios", "web"):
+    def test_ios_and_web_give_every_cli_the_same_allowed_list(self):
+        for platform, others in (("ios", 2), ("web", 1)):   # iOS: Codex and Gemini; web: Codex
             text = (ROOT / f"scripts/{platform}/run_agent.sh").read_text(encoding="utf-8")
             self.assertEqual(text.count('--allowedTools "$ALLOWED"'), 1, platform)
-            self.assertEqual(text.count('--allowed "$ALLOWED"'), 1, platform)
+            self.assertEqual(text.count('--allowed "$ALLOWED"'), others, platform)
             self.assertEqual(text.count("claude -p"), 1, platform)
             self.assertIn('python3 scripts/codex_agent.py --model "${CODEX_MODEL:-}" --max-turns 400', text)
 

@@ -46,8 +46,8 @@ if [ "${RECORD_VIDEO:-false}" = true ]; then
 fi
 # The agent (another model API if llm_base_url is set)
 source scripts/llm_env.sh || exit 1
-if [ "$AGENT_CLI" = opencode ] || [ "$AGENT_CLI" = gemini ]; then   # these run the Android testers only, for now (#14)
-  echo "::error title=ios testers::model ${MODEL} runs the Android testers only for now: use a Claude or Codex model for ios"
+if [ "$AGENT_CLI" = opencode ]; then   # OpenCode runs the Android testers only, for now (#14)
+  echo "::error title=ios testers::model ${MODEL} runs the Android testers only for now: use a Claude, Codex or Gemini model for ios"
   exit 1
 fi
 ALLOWED="Bash(bash scripts/ios/gesture.sh:*),Bash(python3 scripts/ios/screen.py:*),Bash(python3 scripts/ios/type.py:*),Bash(sleep:*),Bash(ls:*),Bash(mkdir:*),Read(AGENT_BRIEF.md),Read(briefs/**),Read(personas.json),Read(bug_report.md),Read(results/**),Write(./results/**),Edit(./results/**)"
@@ -56,6 +56,11 @@ if [ "$AGENT_CLI" = codex ]; then
   # Codex CLI (model codex:<model>): the same commands and files, through scripts/codex_agent.py.
   # The tools drive the simulator (xcrun simctl, axe), so they run outside Codex's sandbox, by full path.
   python3 scripts/codex_agent.py --model "${CODEX_MODEL:-}" --max-turns 400 --allowed "$ALLOWED" \
+    --events results/agent-events.jsonl --prompt "$PROMPT" \
+    > results/agent-output.json 2> results/agent-errors.txt
+elif [ "$AGENT_CLI" = gemini ]; then
+  # Gemini CLI (model gemini:<model>): the same commands and files, through scripts/gemini_agent.py.
+  python3 scripts/gemini_agent.py --model "${GEMINI_MODEL:-}" --max-turns 400 --allowed "$ALLOWED" \
     --events results/agent-events.jsonl --prompt "$PROMPT" \
     > results/agent-output.json 2> results/agent-errors.txt
 else
