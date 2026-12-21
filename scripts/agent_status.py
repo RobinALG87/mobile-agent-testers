@@ -89,7 +89,7 @@ def describe(status, details):
 
 def secret_name():
     if os.environ.get("AGENT_CLI") == "codex":
-        return "OPENAI_API_KEY"
+        return "LLM_API_KEY" if os.environ.get("LLM_BASE_URL") else "OPENAI_API_KEY"
     if os.environ.get("AGENT_CLI") == "gemini":
         return "GEMINI_API_KEY"
     if os.environ.get("LLM_BASE_URL") or os.environ.get("AGENT_CLI") == "opencode":
