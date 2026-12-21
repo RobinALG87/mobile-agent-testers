@@ -57,7 +57,7 @@ on:
         description: "Bug to reproduce instead of exploring: an issue (owner/repo#123 or its URL) or the steps as text. Agents follow it: read it first"
         default: ""
       model:
-        description: "Model: sonnet, opus, haiku (cheapest) or a full Claude id. With llm_base_url, the provider's model name. codex or codex:<model>: Codex CLI instead of Claude Code, on every platform, key in the OPENAI_API_KEY secret. gemini or gemini:<model>: Gemini CLI, Android only, key in the GEMINI_API_KEY secret. opencode:<provider>/<model>: OpenCode, Android only, key in the LLM_API_KEY secret"
+        description: "Model: sonnet, opus, haiku (cheapest) or a full Claude id. With llm_base_url, the provider's model name. codex or codex:<model>: Codex CLI instead of Claude Code, on every platform, key in the OPENAI_API_KEY secret. gemini or gemini:<model>: Gemini CLI, Android and iOS, key in the GEMINI_API_KEY secret. opencode:<provider>/<model>: OpenCode, Android only, key in the LLM_API_KEY secret"
         default: sonnet
       llm_base_url:
         description: "Optional: any Anthropic-compatible API instead of Claude (OpenRouter, DeepSeek, Kimi, GLM...), key in the LLM_API_KEY secret. Quality depends on how well the model reads screenshots and reasons: docs/cheaper-models.md"
@@ -431,6 +431,9 @@ jobs:
       - name: Codex CLI (model codex:<model>)
         if: startsWith(inputs.model, 'codex')
         run: npm install -g --silent @openai/codex@0.174.0   # the version tested with scripts/codex_agent.py
+      - name: Gemini CLI (model gemini:<model>)
+        if: startsWith(inputs.model, 'gemini')
+        run: npm install -g --silent @google/gemini-cli@0.74.1   # the version tested with scripts/gemini_agent.py
 
       # The simulator uses the Mac's network: /etc/hosts + pf block the hosts.
       - name: Block analytics and ad hosts
@@ -483,6 +486,8 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           # Codex CLI only (model codex:<model>): scripts/codex_agent.py gives it to the codex process alone
           OPENAI_API_KEY: ${{ startsWith(inputs.model, 'codex') && secrets.OPENAI_API_KEY || '' }}
+          # Gemini CLI only (model gemini:<model>): scripts/gemini_agent.py gives it to the gemini process alone
+          GEMINI_API_KEY: ${{ startsWith(inputs.model, 'gemini') && secrets.GEMINI_API_KEY || '' }}
           PERSONA: ${{ matrix.persona }}
           TEXT_SIZE: ${{ matrix.text_size }}
           THEME: ${{ matrix.theme }}

@@ -6,6 +6,7 @@ that the policy refuses every way around the allowed list."""
 import http.server
 import json
 import os
+import plistlib
 import re
 import shutil
 import subprocess
@@ -205,6 +206,7 @@ class Run(unittest.TestCase):
         system = files["system.md"]
         self.assertTrue(system.startswith((ROOT / "SYSTEM_PROMPT.md").read_text(encoding="utf-8").rstrip()))
         self.assertIn("Gemini CLI runs this tester", system)
+        self.assertIn("adb logcat -d -t 40", system)   # Android: adb is allowed
         self.assertIn(f"python3 {work.resolve()}/scripts/android/screen.py ...", system)
         settings = json.loads(files[os.path.join(".gemini", "settings.json")])
         self.assertEqual(settings["security"]["auth"]["selectedType"], "gemini-api-key")
@@ -281,16 +283,67 @@ class ModelInput(unittest.TestCase):
         self.assertIn('PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/gemini_agent.py '
                       '--model "${GEMINI_MODEL:-}" --max-turns "$2"', call)   # taps still traced
 
-    def test_ios_and_web_refuse_gemini_for_now(self):
-        for platform in ("ios", "web"):
-            text = (ROOT / f"scripts/{platform}/run_agent.sh").read_text(encoding="utf-8")
-            self.assertLess(text.index('[ "$AGENT_CLI" = gemini ]'), text.index("claude -p"), platform)
+    def test_web_refuses_gemini_for_now(self):
+        text = (ROOT / "scripts/web/run_agent.sh").read_text(encoding="utf-8")
+        self.assertLess(text.index('[ "$AGENT_CLI" = gemini ]'), text.index("claude -p"))
+        ios = (ROOT / "scripts/ios/run_agent.sh").read_text(encoding="utf-8")
+        self.assertNotIn('[ "$AGENT_CLI" = gemini ]; then   # ', ios.split('elif [ "$AGENT_CLI" = gemini ]')[0])
+
+    def test_ios_runs_gemini_with_its_tools_by_full_path(self):
+        tmp = tmpdir(self)
+        work, bin_dir = tmp / "work", tmp / "bin"
+        bin_dir.mkdir()
+        for rel in ("scripts/llm_env.sh", "scripts/ios/run_agent.sh", "scripts/gemini_agent.py", "scripts/codex_agent.py",
+                    "scripts/agent_status.py", "scripts/ios/gesture.sh", "scripts/ios/screen.py", "scripts/ios/type.py",
+                    "SYSTEM_PROMPT.md"):
+            (work / rel).parent.mkdir(parents=True, exist_ok=True)
+            (work / rel).write_bytes((ROOT / rel).read_bytes())
+        (work / "app/Demo.app").mkdir(parents=True)
+        with open(work / "app/Demo.app/Info.plist", "wb") as f:   # the runner reads the bundle id from it
+            plistlib.dump({"CFBundleIdentifier": "com.example.demo"}, f)
+        # the simulator is faked (xcrun, the warm-up capture, the 8 s wait), the rest is real
+        for name, body in (("xcrun", "exit 0\n"), ("sleep", "exit 0\n"),
+                           ("python3", 'if [ "${1:-}" = scripts/ios/screen.py ]; then exit 0; fi\n'
+                                       f'exec "{sys.executable}" "$@"\n')):
+            (bin_dir / name).write_text("#!/usr/bin/env bash\n" + body)
+            (bin_dir / name).chmod(0o755)
+        (bin_dir / "gemini").write_text(FAKE_GEMINI)
+        (bin_dir / "gemini").chmod(0o755)
+        (tmp / "scenario").write_text(FINISHED)
+        clean = {k: v for k, v in os.environ.items()
+                 if not k.startswith(("GEMINI_", "GOOGLE_", "OPENAI_", "CODEX_", "ANTHROPIC_", "CLAUDE_", "LLM_",
+                                      "GITHUB_", "AGENT_")) and k != "MODEL"}
+        env = {**clean, "PATH": f"{bin_dir}:{os.environ['PATH']}", "FAKE_DIR": str(tmp),
+               "MODEL": "gemini:gemini-test", "GEMINI_API_KEY": "sk-ios", "UDID": "SIM-1", "APP_ID": "com.example.demo",
+               "PERSONA": "anna", "BRIEF": "AGENT_BRIEF.md", "DEVICE": "iPhone 16", "LOCALE": "en-GB",
+               "GEO": "51.5,-0.1", "BLOCK_HOSTS": "", "RUNNER_TEMP": str(tmp)}
+        out = subprocess.run(["bash", "scripts/ios/run_agent.sh"], cwd=work, env=env,
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("anna: finished (3 turns)", out.stdout)
+        seen = json.loads((tmp / "seen.json").read_text())
+        root = work.resolve()
+        policy_text = seen["files"]["policy.toml"]
+        for cmd in (f"bash {root}/scripts/ios/gesture.sh swipe up", f"python3 {root}/scripts/ios/screen.py results/anna 01",
+                    f"python3 {root}/scripts/ios/type.py hello", "sleep 1"):
+            self.assertEqual(decide(policy_text, "run_shell_command", {"command": cmd}), "allow", cmd)
+        for cmd in ("bash scripts/ios/gesture.sh swipe up", "adb devices", "xcrun simctl list"):
+            self.assertEqual(decide(policy_text, "run_shell_command", {"command": cmd}), "deny", cmd)
+        self.assertEqual(Path(seen["cwd"]).resolve(), root)
+        self.assertEqual(seen["argv"][seen["argv"].index("-m") + 1], "gemini-test")
+        self.assertIn("PLATFORM=ios APP_ID=com.example.demo", seen["argv"][1])
+        self.assertEqual(seen["env"]["GEMINI_API_KEY"], "sk-ios")
+        self.assertEqual(seen["env"].get("UDID"), "SIM-1")   # the tools find the simulator
+        self.assertNotIn("logcat", seen["files"]["system.md"])   # the Android tip only where adb is allowed
+        result = json.loads((work / "results/agent-output.json").read_text())
+        self.assertEqual((result["agent"], result["subtype"]), ("gemini", "success"))
 
     def test_workflow_installs_gemini_and_passes_its_key_only_when_chosen(self):
         wf = (ROOT / ".github/workflows/agent-testers.yml").read_text(encoding="utf-8")
         self.assertIn("if: startsWith(inputs.model, 'gemini')", wf)
         self.assertRegex(wf, r"npm install -g --silent @google/gemini-cli@\d+\.\d+\.\d+")
-        self.assertIn("GEMINI_API_KEY: ${{ startsWith(inputs.model, 'gemini') &&", wf)
+        self.assertEqual(wf.count("if: startsWith(inputs.model, 'gemini')"), 2)   # Android and iOS
+        self.assertEqual(wf.count("GEMINI_API_KEY: ${{ startsWith(inputs.model, 'gemini') &&"), 2)
 
     def test_status_names_the_gemini_secret(self):
         old = os.environ.get("AGENT_CLI")
