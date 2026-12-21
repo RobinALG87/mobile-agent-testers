@@ -69,6 +69,31 @@ One difference with Claude Code: Codex's sandbox cannot limit **reads** to the f
 
 For a local run with a ChatGPT sign-in instead of a key, set `CODEX_AUTH_FILE=~/.codex/auth.json`. A copy goes to the throwaway `CODEX_HOME` and is deleted at the end.
 
+## Gemini CLI instead of Claude Code (Android)
+
+With `-f model=gemini:<model>` the Android testers run on [Gemini CLI](https://github.com/google-gemini/gemini-cli) and a Gemini model instead of Claude Code. Plain `-f model=gemini` uses Gemini CLI's default model. iOS and web do not run Gemini CLI yet and stop with an error if you pick it.
+
+1. Add your Gemini API key as the `GEMINI_API_KEY` secret: `gh secret set GEMINI_API_KEY`. The workflow gives it only to the Android agent step, and only when the model starts with `gemini`. [scripts/gemini_agent.py](../scripts/gemini_agent.py) then hands it to the Gemini CLI process alone and hides it from the commands it runs.
+2. Run one persona first and leave `llm_base_url` empty:
+
+```bash
+gh workflow run agent-testers.yml -f model=gemini:<model> -f android_personas=anna -f ios_personas=none
+```
+
+The workflow installs Gemini CLI 0.74.1, the version these rules were tested with. The agent gets the same mission and commands as with Claude Code. Gemini CLI has no sandbox here: like Claude Code, it is limited by permission rules. [scripts/gemini_agent.py](../scripts/gemini_agent.py) builds them from the same allowed-tools list and loads them with `--admin-policy`, the tier no other policy can override:
+
+- **Everything is denied first.** A denied tool is not even offered to the model: only `run_shell_command`, `read_file`, `write_file` and `replace` are.
+- **Allowed commands.** `adb`, the brief's own scripts, `sleep`, `ls` and `mkdir`, as with Claude Code. A script is allowed by its full path only, so a file the agent writes under `results/` never runs, even with the shell tool's `dir_path`. Gemini CLI checks each part of `&&`, `;` and `|` chains and refuses redirections and `$(...)`. Background commands are refused. Where the brief pipes `adb logcat` to `tail`, the agent is told to use `adb logcat -t`.
+- **Files.** `read_file` opens only the files the brief names and `results/`. `write_file` and `replace` write only under `results/`. A path with `..` is refused.
+- **Setup.** Gemini CLI runs with a throwaway `GEMINI_CLI_HOME` holding only this configuration: no user settings, policies, extensions, skills, MCP servers or memories, and no usage statistics. Our [SYSTEM_PROMPT.md](../SYSTEM_PROMPT.md) replaces Gemini CLI's own (`GEMINI_SYSTEM_MD`).
+- **Environment.** Commands get no variable named like a key, a token or a secret.
+
+`tests/test_gemini_agent.py` checks these rules against Gemini CLI itself when it is installed. It runs the CLI against a stand-in for the Gemini API that asks for each way around them.
+
+`agent_status.py`, `ecr_trace.py` and `map_stats.py` read the result line `gemini_agent.py` writes, which has the same shape as Claude Code's. Gemini CLI's own events are kept in `results/agent-events.jsonl`. `--max-turns` stops Gemini CLI after that many tool calls. `map=robot+haiku` skips the Haiku step with Gemini CLI, and `repair` stays on Claude models.
+
+For a local run with your Google sign-in instead of a key, sign in once with `gemini`, then set `GEMINI_AUTH_FILE=~/.gemini/oauth_creds.json`. A copy goes to the throwaway `GEMINI_CLI_HOME` and is deleted at the end.
+
 ## OpenCode instead of Claude Code (Android)
 
 With `-f model=opencode:<provider>/<model>` the Android testers run on [OpenCode](https://opencode.ai) and a model of any provider that takes an API key, for example `opencode:openrouter/<model>`. `opencode models` lists the names. iOS and web do not run OpenCode yet and stop with an error if you pick it.

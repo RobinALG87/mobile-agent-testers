@@ -435,14 +435,14 @@ class ModelInput(unittest.TestCase):
     def test_android_runs_opencode_with_the_same_allowed_list(self):
         call = ANDROID[ANDROID.index("agent_run() {"):ANDROID.index("# The map maker's agent")]
         self.assertIn('python3 scripts/opencode_agent.py --model "$OPENCODE_MODEL" --max-turns "$2"', call)
-        self.assertEqual(call.count('--allowed "$ALLOWED"'), 2)
+        self.assertEqual(call.count('--allowed "$ALLOWED"'), 3)   # Codex, Gemini and OpenCode
         self.assertIn('PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/opencode_agent.py', call)   # taps traced
         self.assertIn('[ "${AGENT_CLI:-claude}" = claude ]; then', ANDROID)   # no Haiku step but on Claude Code
 
     def test_ios_and_web_refuse_opencode_for_now(self):
-        for platform, guard in (("ios", '"$AGENT_CLI" = opencode'), ("web", '"$AGENT_CLI" = opencode')):
+        for platform in ("ios", "web"):
             text = (ROOT / f"scripts/{platform}/run_agent.sh").read_text(encoding="utf-8")
-            self.assertLess(text.index(f"if [ {guard} ]; then"), text.index("claude -p"), platform)
+            self.assertLess(text.index('if [ "$AGENT_CLI" = opencode ]'), text.index("claude -p"), platform)
 
     def test_workflow_installs_a_checked_opencode_only_when_chosen(self):
         wf = (ROOT / ".github/workflows/agent-testers.yml").read_text(encoding="utf-8")

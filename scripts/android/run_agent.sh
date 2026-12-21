@@ -121,12 +121,16 @@ export ECR_REAL_ADB
 ALLOWED="Bash(adb:*),Bash(python3 scripts/android/screen.py:*),Bash(python3 scripts/android/type.py:*),Bash(sleep:*),Bash(ls:*),Bash(mkdir:*),Read(AGENT_BRIEF.md),Read(briefs/**),Read(personas.json),Read(bug_report.md),Read(results/**),Write(./results/**),Edit(./results/**)"
 SETTINGS="Device: ${DEVICE}, font scale x${FONT_SCALE:-1.0}, theme ${THEME:-light}${A11Y}, language $LOCALE."
 CODE=0
-# One agent: agent_run <model> <max turns> <prompt>. Claude Code, Codex CLI with model codex:<model> or
-# OpenCode with model opencode:<provider>/<model> (scripts/llm_env.sh sets AGENT_CLI):
-# scripts/codex_agent.py and scripts/opencode_agent.py give them the same commands and files.
+# One agent: agent_run <model> <max turns> <prompt>. Claude Code, Codex CLI with model codex:<model>,
+# Gemini CLI with model gemini:<model> or OpenCode with model opencode:<provider>/<model> (scripts/llm_env.sh
+# sets AGENT_CLI): scripts/codex_agent.py, gemini_agent.py and opencode_agent.py give them the same commands and files.
 agent_run() {
   if [ "${AGENT_CLI:-claude}" = codex ]; then
     PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/codex_agent.py --model "${CODEX_MODEL:-}" --max-turns "$2" \
+      --allowed "$ALLOWED" --events results/agent-events.jsonl --prompt "$3" \
+      > results/agent-output.json 2> results/agent-errors.txt
+  elif [ "${AGENT_CLI:-claude}" = gemini ]; then
+    PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/gemini_agent.py --model "${GEMINI_MODEL:-}" --max-turns "$2" \
       --allowed "$ALLOWED" --events results/agent-events.jsonl --prompt "$3" \
       > results/agent-output.json 2> results/agent-errors.txt
   elif [ "${AGENT_CLI:-claude}" = opencode ]; then
