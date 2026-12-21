@@ -28,8 +28,17 @@ case "${MODEL:-}" in
     # shellcheck disable=SC2034  # read by the scripts that source this file
     export AGENT_CLI CODEX_MODEL
     if [ -n "${LLM_BASE_URL:-}" ]; then
-      echo "model ${MODEL} runs Codex CLI: leave llm_base_url empty" >&2
-      return 1
+      if [ -z "${CODEX_MODEL:-}" ]; then
+        echo "llm_base_url is set: write codex:<model>, with the provider's model or deployment name" >&2
+        return 1
+      fi
+      if [ -z "${LLM_API_KEY:-}${CODEX_API_KEY:-}${OPENAI_API_KEY:-}" ]; then
+        echo "llm_base_url is set, but the LLM_API_KEY secret is empty" >&2
+        return 1
+      fi
+      llm_host=${LLM_BASE_URL#*://}; llm_host=${llm_host%%/*}; llm_host=${llm_host%%\?*}
+      echo "Agent: Codex CLI, model ${CODEX_MODEL} through ${llm_host##*@}"
+      return 0
     fi
     if [ -z "${CODEX_API_KEY:-}${OPENAI_API_KEY:-}${CODEX_AUTH_FILE:-}" ]; then
       echo "model ${MODEL} runs Codex CLI, but the OPENAI_API_KEY secret is empty" >&2

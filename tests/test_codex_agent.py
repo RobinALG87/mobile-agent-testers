@@ -256,6 +256,56 @@ class CodexAgent(unittest.TestCase):
         out = subprocess.run([sys.executable, str(ROOT / "scripts/agent_status.py"), str(output),
                               str(self.tmp / "none.txt"), "anna"], env=env, capture_output=True, text=True)
         self.assertIn("gh secret set OPENAI_API_KEY", out.stdout)
+        out_custom = subprocess.run([sys.executable, str(ROOT / "scripts/agent_status.py"), str(output),
+                                     str(self.tmp / "none.txt"), "anna"],
+                                    env={**env, "LLM_BASE_URL": "https://res.openai.azure.com/openai/v1"},
+                                    capture_output=True, text=True)
+        self.assertIn("gh secret set LLM_API_KEY", out_custom.stdout)
+
+    def test_custom_and_azure_base_url_provider(self):
+        out, _ = self.run_agent(LLM_BASE_URL="https://my-res.openai.azure.com/", LLM_API_KEY="az-secret",
+                                OPENAI_API_KEY="unused-openai")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        seen = self.seen()
+        self.assertEqual(seen["env"]["CODEX_API_KEY"], "az-secret")
+        for hidden in ("LLM_API_KEY", "LLM_BASE_URL", "OPENAI_API_KEY"):
+            self.assertNotIn(hidden, seen["env"])
+        cfg = seen["files"]["config.toml"]
+        self.assertIn('model_provider = "custom"', cfg)
+        self.assertIn('base_url = "https://my-res.openai.azure.com/openai/v1"', cfg)
+        self.assertIn('env_http_headers = { "api-key" = "CODEX_API_KEY" }', cfg)
+        if sys.version_info >= (3, 11):
+            import tomllib
+            parsed = tomllib.loads(cfg)
+            self.assertEqual(parsed["model_provider"], "custom")
+            prov = parsed["model_providers"]["custom"]
+            self.assertEqual(prov["base_url"], "https://my-res.openai.azure.com/openai/v1")
+            self.assertEqual(prov["wire_api"], "responses")
+            self.assertEqual(prov["env_http_headers"], {"api-key": "CODEX_API_KEY"})
+
+        # Query params (?api-version=...) become query_params in TOML; /responses suffix is stripped
+        clean, qp, az = codex_agent.provider_url(
+            "https://my-res.cognitiveservices.azure.com/openai/responses?api-version=2025-04-01-preview"
+        )
+        self.assertEqual((clean, qp, az),
+                         ("https://my-res.cognitiveservices.azure.com/openai", {"api-version": "2025-04-01-preview"}, True))
+        # Non-Azure OpenAI-compatible provider gets no Azure api-key header
+        clean2, qp2, az2 = codex_agent.provider_url("https://proxy.example.com/v1/")
+        self.assertEqual((clean2, qp2, az2), ("https://proxy.example.com/v1", {}, False))
+
+    def test_bad_or_unsafe_base_url_stops_cleanly(self):
+        for bad in ("http://remote.example.com/v1", "https://user:pw@proxy.example.com/v1",
+                    "file:///etc/passwd", "https://proxy.example.com/v1#frag",
+                    "https://proxy.example.com/v1\nevil = 1",
+                    "https://my-res.openai.azure.com/openai/deployments/d/chat/completions?api-version=2024-10-21"):
+            with self.assertRaises(SystemExit, msg=bad):
+                codex_agent.provider_url(bad)
+        # Missing key when llm_base_url is set (even if a local ChatGPT auth.json exists)
+        auth = self.tmp / "auth.json"
+        auth.write_text('{"tokens": "local"}')
+        out, _ = self.run_agent(LLM_BASE_URL="https://my-res.openai.azure.com/openai/v1", CODEX_AUTH_FILE=str(auth))
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("LLM_API_KEY", out.stderr)
 
 
 def source(**env):
@@ -287,11 +337,22 @@ class ModelInput(unittest.TestCase):
         self.assertEqual(out.returncode, 3)
         self.assertIn("OPENAI_API_KEY", out.stderr)
 
-    def test_codex_with_llm_base_url_stops(self):
-        out, _ = source(MODEL="codex:gpt-test", OPENAI_API_KEY="k", LLM_BASE_URL="https://x.example/anthropic",
-                        LLM_API_KEY="k")
-        self.assertEqual(out.returncode, 3)
-        self.assertIn("llm_base_url", out.stderr)
+    def test_codex_with_llm_base_url_uses_provider_and_requires_model_and_key(self):
+        out, v = source(MODEL="codex:gpt-test", LLM_BASE_URL="https://user:pw@my-res.openai.azure.com/openai/v1",
+                        LLM_API_KEY="az-secret")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual((v["AGENT_CLI"], v["CODEX_MODEL"]), ("codex", "gpt-test"))
+        self.assertEqual(v["ANTHROPIC_BASE_URL"], "<unset>")
+        self.assertIn("through my-res.openai.azure.com", out.stdout)
+        self.assertNotIn("az-secret", out.stdout + out.stderr)
+        self.assertNotIn("pw", out.stdout + out.stderr)
+
+        for bad_env in (
+            {"MODEL": "codex", "LLM_BASE_URL": "https://my-res.openai.azure.com/openai/v1", "LLM_API_KEY": "k"},
+            {"MODEL": "codex:gpt-test", "LLM_BASE_URL": "https://my-res.openai.azure.com/openai/v1"},
+        ):
+            bad_out, _ = source(**bad_env)
+            self.assertEqual(bad_out.returncode, 3, bad_env)
 
     def test_android_runs_codex_with_the_same_allowed_list(self):
         call = ANDROID[ANDROID.index("agent_run() {"):ANDROID.index("# The map maker's agent")]

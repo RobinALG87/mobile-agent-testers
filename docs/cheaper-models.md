@@ -69,6 +69,16 @@ One difference with Claude Code: Codex's sandbox cannot limit **reads** to the f
 
 For a local run with a ChatGPT sign-in instead of a key, set `CODEX_AUTH_FILE=~/.codex/auth.json`. A copy goes to the throwaway `CODEX_HOME` and is deleted at the end.
 
+To point Codex CLI at **Azure OpenAI** or another OpenAI Responses-compatible endpoint instead of `api.openai.com`, put the provider's key in the `LLM_API_KEY` secret and pass `llm_base_url` with `codex:<deployment or model>`:
+
+```bash
+gh workflow run agent-testers.yml -f model=codex:<your Azure deployment> \
+  -f llm_base_url=https://<resource>.openai.azure.com/openai/v1 \
+  -f android_personas=anna -f ios_personas=none
+```
+
+A bare `https://<resource>.openai.azure.com` host defaults to `/openai/v1` (or `/openai` when `?api-version=...` is given), and Azure hosts receive both `Authorization: Bearer` and `api-key`.
+
 ## Gemini CLI instead of Claude Code
 
 With `-f model=gemini:<model>` the testers run on [Gemini CLI](https://github.com/google-gemini/gemini-cli) and a Gemini model instead of Claude Code. Plain `-f model=gemini` uses Gemini CLI's default model., on Android, iOS and web.

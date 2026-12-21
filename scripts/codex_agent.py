@@ -42,6 +42,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 SANDBOXED = {"sleep", "ls", "mkdir"}   # these work inside the sandbox: no need to let them out
@@ -104,7 +105,43 @@ def toml(value):
     return json.dumps(value)   # a JSON string is a valid TOML basic string
 
 
-def config(model, writes, instructions, note):
+def toml_inline_table(mapping):
+    return "{ " + ", ".join(f"{toml(k)} = {toml(v)}" for k, v in mapping.items()) + " }"
+
+
+def provider_url(raw):
+    """Validates an OpenAI-compatible or Azure OpenAI Responses base URL (from llm_base_url).
+
+    Returns (base_url, query_params, send_azure_api_key_header)."""
+    url = (raw or "").strip()
+    if not url or any(c.isspace() or ord(c) < 32 for c in url):
+        raise SystemExit("codex_agent: invalid llm_base_url")
+    parsed = urlsplit(url)
+    if parsed.username or parsed.password:
+        raise SystemExit("codex_agent: do not put credentials in llm_base_url: use the LLM_API_KEY secret")
+    if parsed.fragment:
+        raise SystemExit("codex_agent: invalid llm_base_url: fragments (#) are not allowed")
+    host = (parsed.hostname or "").lower()
+    if not host:
+        raise SystemExit("codex_agent: invalid llm_base_url: missing host")
+    local_http = parsed.scheme == "http" and host in ("127.0.0.1", "localhost", "::1")
+    if parsed.scheme != "https" and not local_http:
+        raise SystemExit("codex_agent: llm_base_url must use https:// (or http://127.0.0.1 for a local proxy)")
+    query = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    path = parsed.path.rstrip("/")
+    if path.endswith("/chat/completions"):
+        raise SystemExit("codex_agent: Codex CLI uses the OpenAI Responses API, not /chat/completions: "
+                         "point llm_base_url at the /openai/v1 (or /v1) base URL")
+    if path.endswith("/responses"):
+        path = path[:-len("/responses")]
+    is_azure = any(host == d or host.endswith("." + d) for d in ("azure.com", "azure.us", "azure.cn"))
+    if is_azure and not path:
+        path = "/openai" if "api-version" in query else "/openai/v1"
+    clean = urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
+    return clean, query, (is_azure or "api-version" in query)
+
+
+def config(model, writes, instructions, note, provider=None):
     """Codex's config.toml. Codex starts in writes[0]: workspace-write lets it write there and in the others."""
     lines = [
         'approval_policy = "never"',
@@ -114,6 +151,7 @@ def config(model, writes, instructions, note):
         f"model_instructions_file = {toml(str(instructions))}" if instructions else "",
         f"developer_instructions = {toml(note)}",
         f"model = {toml(model)}" if model else "",
+        'model_provider = "custom"' if provider else "",
         "check_for_update_on_startup = false",
         "allow_login_shell = false",   # commands keep the run's PATH (the adb shim first), no profile files
         "[history]", 'persistence = "none"',
@@ -125,6 +163,17 @@ def config(model, writes, instructions, note):
         "[sandbox_workspace_write]", "network_access = false", "exclude_tmpdir_env_var = true",
         "exclude_slash_tmp = true", f"writable_roots = {json.dumps([str(w) for w in writes[1:]])}",
     ]
+    if provider:
+        base_url, query_params, send_azure_header = provider
+        lines.extend([
+            "[model_providers.custom]",
+            'name = "Custom"',
+            f"base_url = {toml(base_url)}",
+            'env_key = "CODEX_API_KEY"',
+            'wire_api = "responses"',
+            'env_http_headers = { "api-key" = "CODEX_API_KEY" }' if send_azure_header else "",
+            f"query_params = {toml_inline_table(query_params)}" if query_params else "",
+        ])
     return "\n".join(line for line in lines if line) + "\n"
 
 
@@ -175,10 +224,21 @@ def run(args, out=sys.stdout):
     codex = shutil.which(args.codex)
     if not codex:
         raise SystemExit(f"codex_agent: {args.codex} is not on PATH (npm install -g @openai/codex)")
-    key = os.environ.get("CODEX_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
-    auth = os.environ.get("CODEX_AUTH_FILE") or ""
-    if not key and not auth:
-        raise SystemExit("codex_agent: no key: set the OPENAI_API_KEY secret (or CODEX_AUTH_FILE for a local run)")
+    raw_base = (args.base_url if args.base_url is not None else os.environ.get("LLM_BASE_URL") or "").strip()
+    provider = None
+    if raw_base:
+        if not args.model:
+            raise SystemExit("codex_agent: llm_base_url is set: pass --model <model or deployment name>")
+        provider = provider_url(raw_base)
+        key = os.environ.get("LLM_API_KEY") or os.environ.get("CODEX_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
+        auth = ""
+        if not key:
+            raise SystemExit("codex_agent: llm_base_url is set, but the LLM_API_KEY secret is empty")
+    else:
+        key = os.environ.get("CODEX_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
+        auth = os.environ.get("CODEX_AUTH_FILE") or ""
+        if not key and not auth:
+            raise SystemExit("codex_agent: no key: set the OPENAI_API_KEY secret (or CODEX_AUTH_FILE for a local run)")
     root = Path.cwd().resolve()
     commands, _, writes = grants(args.allowed, root)
     if not writes:
@@ -194,7 +254,7 @@ def run(args, out=sys.stdout):
     try:
         events_file = open(args.events, "w", encoding="utf-8") if args.events else None
         instructions = Path(args.system_prompt_file).resolve() if args.system_prompt_file else None
-        (home / "config.toml").write_text(config(args.model, folders, instructions, note), encoding="utf-8")
+        (home / "config.toml").write_text(config(args.model, folders, instructions, note, provider), encoding="utf-8")
         (home / "rules").mkdir()
         (home / "rules" / "agent.rules").write_text(rules(commands), encoding="utf-8")
         if auth and not key:
@@ -278,6 +338,7 @@ def main(argv=None):
     ap.add_argument("--max-turns", type=int, default=400)
     ap.add_argument("--system-prompt-file", default=str(ROOT / "SYSTEM_PROMPT.md"))
     ap.add_argument("--events", help="where Codex's own events go (JSONL)")
+    ap.add_argument("--base-url", default=None, help="OpenAI-compatible or Azure OpenAI Responses base URL")
     ap.add_argument("--codex", default="codex", help=argparse.SUPPRESS)
     result = run(ap.parse_args(argv))
     return 0 if result["subtype"] == "success" else 1
