@@ -46,7 +46,7 @@ if [ "${RECORD_VIDEO:-false}" = true ]; then
 fi
 # The agent (another model API if llm_base_url is set)
 source scripts/llm_env.sh || exit 1
-if [ "$AGENT_CLI" = opencode ]; then   # OpenCode runs the Android testers only, for now (#14)
+if [ "$AGENT_CLI" = opencode ] || [ "$AGENT_CLI" = gemini ]; then   # these run the Android testers only, for now (#14)
   echo "::error title=ios testers::model ${MODEL} runs the Android testers only for now: use a Claude or Codex model for ios"
   exit 1
 fi

@@ -16,9 +16,9 @@ PATTERNS = [
     ("usage_limit", r"hit your (?:[\w-]+ )?limit|usage limit|limit reached|weekly limit"),
     ("auth", r"invalid api key|authentication_error|oauth token|please run /login|api error: 401|"
              r"invalid bearer token|not logged in|incorrect api key|invalid_api_key|401 unauthorized|"
-             r"provider\.auth|http 401"),
+             r"provider\.auth|http 401|api key not valid|api_key_invalid"),
     ("credit", r"credit balance is too low|insufficient[_ ](?:credit|balance|quota)|billing|http 402"),
-    ("rate_limit", r"rate_limit_error|rate_limit_exceeded|api error: 429|too many requests|http 429"),
+    ("rate_limit", r"rate_limit_error|rate_limit_exceeded|api error: 429|too many requests|http 429|resource_exhausted"),
     ("overloaded", r"overloaded_error|api error: 529|overloaded|http 529"),
 ]
 PROBLEMS = {
@@ -90,6 +90,8 @@ def describe(status, details):
 def secret_name():
     if os.environ.get("AGENT_CLI") == "codex":
         return "OPENAI_API_KEY"
+    if os.environ.get("AGENT_CLI") == "gemini":
+        return "GEMINI_API_KEY"
     if os.environ.get("LLM_BASE_URL") or os.environ.get("AGENT_CLI") == "opencode":
         return "LLM_API_KEY"
     if os.environ.get("ANTHROPIC_API_KEY"):
@@ -108,7 +110,7 @@ def main(argv):
         return status
     if status in PROBLEMS:
         level, title, hint = PROBLEMS[status]
-        if status == "credit" and os.environ.get("AGENT_CLI") in ("codex", "opencode"):   # no Claude token there
+        if status == "credit" and os.environ.get("AGENT_CLI") in ("codex", "gemini", "opencode"):   # no Claude token
             hint = "The API account of the {secret} secret has no credit left: add some."
         print(f"::{level} title={persona} {title}::{hint.format(secret=secret_name())}")
     else:

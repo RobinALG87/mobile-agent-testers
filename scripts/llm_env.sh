@@ -37,6 +37,23 @@ case "${MODEL:-}" in
     fi
     echo "Agent: Codex CLI, model ${CODEX_MODEL:-the default of Codex}"
     return 0 ;;
+  # model gemini or gemini:<model>: Gemini CLI runs the testers (scripts/gemini_agent.py, with the same
+  # command list as Claude), on the GEMINI_API_KEY secret.
+  gemini | gemini:*)
+    AGENT_CLI=gemini
+    GEMINI_MODEL=${MODEL#gemini}; GEMINI_MODEL=${GEMINI_MODEL#:}
+    # shellcheck disable=SC2034  # read by the scripts that source this file
+    export AGENT_CLI GEMINI_MODEL
+    if [ -n "${LLM_BASE_URL:-}" ]; then
+      echo "model ${MODEL} runs Gemini CLI: leave llm_base_url empty" >&2
+      return 1
+    fi
+    if [ -z "${GEMINI_API_KEY:-}${GOOGLE_API_KEY:-}${GEMINI_AUTH_FILE:-}" ]; then
+      echo "model ${MODEL} runs Gemini CLI, but the GEMINI_API_KEY secret is empty" >&2
+      return 1
+    fi
+    echo "Agent: Gemini CLI, model ${GEMINI_MODEL:-the default of Gemini CLI}"
+    return 0 ;;
   # model opencode:<provider>/<model>: OpenCode runs the testers (scripts/opencode_agent.py, with the
   # same command list as Claude), on the LLM_API_KEY secret. A local run with no key uses your OpenCode sign-in.
   opencode | opencode:*)
