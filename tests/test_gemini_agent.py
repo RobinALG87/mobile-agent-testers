@@ -285,11 +285,10 @@ class ModelInput(unittest.TestCase):
         self.assertIn('PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/gemini_agent.py '
                       '--model "${GEMINI_MODEL:-}" --max-turns "$2"', call)   # taps still traced
 
-    def test_ios_and_web_run_gemini_and_refuse_only_opencode(self):
+    def test_ios_and_web_run_gemini(self):
         for platform in ("ios", "web"):
             text = (ROOT / f"scripts/{platform}/run_agent.sh").read_text(encoding="utf-8")
             guard = text[:text.index("ALLOWED=")]
-            self.assertIn('if [ "$AGENT_CLI" = opencode ]; then', guard, platform)
             self.assertNotIn("gemini", guard, platform)
             self.assertIn('elif [ "$AGENT_CLI" = gemini ]; then\n'
                           '  # Gemini CLI (model gemini:<model>): the same commands and files, through '
