@@ -106,9 +106,9 @@ The workflow installs Gemini CLI 0.74.1, the version these rules were tested wit
 
 For a local run with your Google sign-in instead of a key, sign in once with `gemini`, then set `GEMINI_AUTH_FILE=~/.gemini/oauth_creds.json`. A copy goes to the throwaway `GEMINI_CLI_HOME` and is deleted at the end.
 
-## OpenCode instead of Claude Code (Android and iOS)
+## OpenCode instead of Claude Code
 
-With `-f model=opencode:<provider>/<model>` the Android and iOS testers run on [OpenCode](https://opencode.ai) and a model of any provider that takes an API key, for example `opencode:openrouter/<model>`. `opencode models` lists the names. The web testers do not run OpenCode yet and stop with an error if you pick it.
+With `-f model=opencode:<provider>/<model>` the testers run on [OpenCode](https://opencode.ai) and a model of any provider that takes an API key, for example `opencode:openrouter/<model>`. `opencode models` lists the names. It works on Android, iOS and web.
 
 1. Add the provider's API key as the `LLM_API_KEY` secret: `gh secret set LLM_API_KEY`. [scripts/opencode_agent.py](../scripts/opencode_agent.py) gives it to OpenCode in a file, so it is not in the environment of OpenCode or of its commands. The read tool cannot open that file, and no allowed command can copy it.
 2. Run one persona first and leave `llm_base_url` empty:
@@ -118,7 +118,7 @@ gh workflow run agent-testers.yml -f model=opencode:<provider>/<a model with ima
   -f android_personas=anna -f ios_personas=none
 ```
 
-For iOS, pick an iOS persona instead, for example `-f android_personas=none -f ios_personas=noah`.
+For iOS, pick an iOS persona instead, for example `-f android_personas=none -f ios_personas=noah`. For web, set both to `none` and add `-f web_personas=tom -f web_url=<your site>`.
 
 The workflow installs OpenCode 2.6.4 from its GitHub release and checks its SHA-256. The agent gets the same mission and commands as with Claude Code. OpenCode has no sandbox: like Claude Code, it is limited by permission rules, which [scripts/opencode_agent.py](../scripts/opencode_agent.py) builds from the same allowed-tools list. They start with a deny of everything, and OpenCode uses the last rule that matches:
 
