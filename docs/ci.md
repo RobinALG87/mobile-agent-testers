@@ -23,7 +23,7 @@ On 20 real testers of LocalSend, the longest stretch with nothing new was 3 scre
 |---|---|---|
 | `crash` | the app crashed or stopped responding | the system log of the emulator, the crash reports of the Simulator. Not on the web, where nothing logs it |
 | `replay` | a kept trace (`replay_traces`) gave what it recorded in none of its replays | `replays.json`. A replay the tools could not run does not count |
-| `agent` | the agent did not test the app: model refused or out of credit, or no screen it could read | the tools' notes and the end of the agent's command |
+| `agent` | the agent did not test the app: model refused or out of credit, no screen it could read, or a screen that never changed whatever it did | the tools' notes and the end of the agent's command |
 
 Without the word, the same fact is a warning on the run page. A word that is not in this table stops the run before any build, so a typing error cannot leave a gate open.
 
@@ -41,6 +41,6 @@ The results are encrypted and uploaded in every case.
 
 ## How each agent did
 
-Each tester leaves `facts.json` in its results, and `SUMMARY.md` turns them into one table: how the agent ended, turns, cost, screenshots, how many were different, and how many actions changed nothing. It ends as `ok`, `looped`, `out of budget`, `out of turns`, `no report`, `no screen` or `model api`. Read it first: a report by an agent that looped says more about the agent than about the app.
+Each tester leaves `facts.json` in its results, and `SUMMARY.md` turns them into one table: how the agent ended, turns, cost, screenshots, how many were different, and how many actions changed nothing. It ends as `ok`, `stuck` (every screenshot shows the same screen), `looped`, `out of budget`, `out of turns`, `no report`, `no screen` or `model api`. Read it first: a report by an agent that looped says more about the agent than about the app.
 
 The notes behind it (`progress.jsonl`) are written outside the only folder the agent can write in.
