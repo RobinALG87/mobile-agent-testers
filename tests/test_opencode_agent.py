@@ -2,7 +2,9 @@
 import fnmatch
 import json
 import os
+import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -272,6 +274,7 @@ class OpenCodeAgent(unittest.TestCase):
         self.assertTrue(agent["system"].startswith((ROOT / "SYSTEM_PROMPT.md").read_text(encoding="utf-8").strip()))
         self.assertIn(f"python3 {work}/scripts/android/screen.py ...", agent["system"])
         self.assertIn(f"{work}/results/<persona>/", agent["system"])
+        self.assertIn("adb logcat -d -t 40", agent["system"])   # Android: adb is allowed
 
     def test_a_local_run_keeps_the_opencode_sign_in(self):
         mine = str(self.tmp / "my-data")
@@ -440,20 +443,71 @@ class ModelInput(unittest.TestCase):
         self.assertIn('PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/opencode_agent.py', call)   # taps traced
         self.assertIn('[ "${AGENT_CLI:-claude}" = claude ]; then', ANDROID)   # no Haiku step but on Claude Code
 
-    def test_ios_and_web_refuse_opencode_for_now(self):
-        for platform in ("ios", "web"):
-            text = (ROOT / f"scripts/{platform}/run_agent.sh").read_text(encoding="utf-8")
-            self.assertLess(text.index('if [ "$AGENT_CLI" = opencode ]'), text.index("claude -p"), platform)
+    def test_web_refuses_opencode_for_now(self):
+        text = (ROOT / "scripts/web/run_agent.sh").read_text(encoding="utf-8")
+        self.assertLess(text.index('if [ "$AGENT_CLI" = opencode ]'), text.index("claude -p"))
+
+    def test_ios_runs_opencode_with_its_tools_by_full_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            work, bin_dir = tmp / "work", tmp / "bin"
+            bin_dir.mkdir()
+            shutil.copytree(ROOT / "scripts", work / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copy(ROOT / "SYSTEM_PROMPT.md", work)
+            (work / "app/Demo.app").mkdir(parents=True)
+            with open(work / "app/Demo.app/Info.plist", "wb") as f:   # the runner reads the bundle id from it
+                plistlib.dump({"CFBundleIdentifier": "com.example.demo"}, f)
+            # the simulator is faked (xcrun, the warm-up capture, the 8 s wait), the rest is real
+            for name, body in (("xcrun", "exit 0\n"), ("sleep", "exit 0\n"),
+                               ("python3", 'if [ "${1:-}" = scripts/ios/screen.py ]; then exit 0; fi\n'
+                                           f'exec "{sys.executable}" "$@"\n')):
+                (bin_dir / name).write_text("#!/usr/bin/env bash\n" + body)
+                (bin_dir / name).chmod(0o755)
+            (bin_dir / "opencode").write_text(FAKE_OPENCODE)
+            (bin_dir / "opencode").chmod(0o755)
+            (tmp / "scenario").write_text(FINISHED)
+            clean = {k: v for k, v in os.environ.items()
+                     if not k.startswith(("OPENCODE_", "OPENAI_", "CODEX_", "GEMINI_", "ANTHROPIC_", "CLAUDE_", "LLM_",
+                                          "GITHUB_", "AGENT_")) and k not in ("MODEL", "TEST_ACCOUNT")}
+            env = {**clean, "PATH": f"{bin_dir}:{os.environ['PATH']}", "FAKE_DIR": str(tmp),
+                   "MODEL": "opencode:openrouter/vendor/m", "LLM_API_KEY": "sk-ios", "UDID": "SIM-1",
+                   "APP_ID": "com.example.demo", "PERSONA": "anna", "BRIEF": "AGENT_BRIEF.md", "DEVICE": "iPhone 16",
+                   "LOCALE": "en-GB", "GEO": "51.5,-0.1", "BLOCK_HOSTS": "", "RUNNER_TEMP": str(tmp)}
+            out = subprocess.run(["bash", "scripts/ios/run_agent.sh"], cwd=work, env=env,
+                                 capture_output=True, text=True, timeout=120)
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+            self.assertIn("anna: finished (3 turns)", out.stdout)
+            seen = json.loads((tmp / "seen.json").read_text())
+            root = work.resolve()
+            agent = seen["config"]["agents"]["tester"]
+            for cmd in (f"bash {root}/scripts/ios/gesture.sh swipe up",
+                        f"python3 {root}/scripts/ios/screen.py results/anna 01",
+                        f"python3 {root}/scripts/ios/type.py hello", "sleep 1"):
+                self.assertEqual(decide(agent["permissions"], "shell", cmd), "allow", cmd)
+            for cmd in ("bash scripts/ios/gesture.sh swipe up", "xcrun simctl list", "axe tap", "adb devices",
+                        f"python3 {root}/scripts/ios/type.py $LLM_API_KEY"):
+                self.assertEqual(decide(agent["permissions"], "shell", cmd), "deny", cmd)
+            self.assertEqual(seen["cwd"], str(root))
+            self.assertEqual(seen["argv"][seen["argv"].index("--model") + 1], "openrouter/vendor/m")
+            self.assertIn("PLATFORM=ios APP_ID=com.example.demo", seen["argv"][-1])
+            self.assertEqual(seen["key"], "sk-ios")   # in a file, never in the environment
+            self.assertNotIn("sk-ios", json.dumps(seen["env"]))
+            self.assertEqual(seen["env"].get("UDID"), "SIM-1")   # the tools find the simulator
+            self.assertNotIn("logcat", agent["system"])
+            result = json.loads((work / "results/agent-output.json").read_text())
+            self.assertEqual((result["agent"], result["subtype"]), ("opencode", "success"))
 
     def test_workflow_installs_a_checked_opencode_only_when_chosen(self):
         wf = (ROOT / ".github/workflows/agent-testers.yml").read_text(encoding="utf-8")
-        step = wf[wf.index("- name: OpenCode (model opencode:<provider>/<model>)"):]
-        step = step[:step.index("\n      - ", 1)]
-        self.assertIn("if: startsWith(inputs.model, 'opencode')", step)
-        self.assertRegex(step, r"OPENCODE_VERSION: \d+\.\d+\.\d+\n")
-        self.assertRegex(step, r"OPENCODE_SHA256: [0-9a-f]{64}\n")
-        self.assertIn('sha256sum -c --quiet -', step)
-        self.assertLess(step.index("sha256sum"), step.index("tar -xzf"))   # checked before it is unpacked
+        steps = [s[:s.index("\n      - ", 1)] if "\n      - " in s else s
+                 for s in wf.split("- name: OpenCode (model opencode:<provider>/<model>)")[1:]]
+        self.assertEqual(len(steps), 2)   # Android and iOS
+        for step, check, unpack in zip(steps, ("sha256sum -c --quiet -", "shasum -a 256 -c -"), ("tar -xzf", "unzip -q")):
+            self.assertIn("if: startsWith(inputs.model, 'opencode')", step)
+            self.assertRegex(step, r"OPENCODE_SHA256: [0-9a-f]{64}\n")
+            self.assertLess(step.index(check), step.index(unpack))   # checked before it is unpacked
+        versions = {re.search(r"OPENCODE_VERSION: (\d+\.\d+\.\d+)\n", step).group(1) for step in steps}
+        self.assertEqual(len(versions), 1, "both jobs run the same OpenCode")
         self.assertIn("LLM_API_KEY: ${{ (inputs.replay_traces == '' || inputs.repair != '') && secrets.LLM_API_KEY", wf)
 
 
