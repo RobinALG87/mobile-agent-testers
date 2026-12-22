@@ -10,6 +10,9 @@ on:
       simulator:
         description: Simulator to check
         default: iPhone SE (3rd generation)
+      axe:
+        description: Commit of cameroncooke/homebrew-axe to install AXe from (empty = the version the testers use)
+        default: ""
 
 permissions:
   contents: read
@@ -27,8 +30,9 @@ jobs:
       - name: Build the demo app
         run: bash scripts/build/ios.sh demo-app expo && mkdir -p app && tar xzf app-ios.tgz -C app
       - name: Tools (AXe, Pillow)
+        env: { AXE_TAP_COMMIT: "${{ inputs.axe }}" }
         run: |
-          brew install -q cameroncooke/axe/axe
+          bash scripts/ios/install_axe.sh
           python3 -m pip install -q --break-system-packages pillow
       - name: Simulator
         env:
