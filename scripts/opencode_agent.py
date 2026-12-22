@@ -61,9 +61,9 @@ OPENCODE_NOTE = ("OpenCode runs this tester, not Claude Code. Read files with th
                  "screenshot), write them with the write or edit tool, and run commands with the shell tool. The "
                  "repository is {root}: keep it as the working directory. The brief's commands run only in this "
                  "form, one command per call: {commands}. Write the script paths in full, as shown: a relative path "
-                 "is refused. Pipes, chained commands, redirections, `$` and backticks are refused too: "
-                 "for the end of the log, use `adb logcat -d -t 40`, not `| tail -40`. Write your files only "
-                 "under {root}/{write}/<persona>/.")
+                 "is refused. Pipes, chained commands, redirections, `$` and backticks are refused too{logcat}. "
+                 "Write your files only under {root}/{write}/<persona>/.")
+LOGCAT = ": for the end of the log, use `adb logcat -d -t 40`, not `| tail -40`"   # Android only
 
 
 def phone_only(commands):
@@ -161,7 +161,7 @@ def run(args, out=sys.stdout):
         raise SystemExit("opencode_agent: no Write() grant in --allowed: the agent could not write its report")
     for w in writes:
         (root / w).mkdir(parents=True, exist_ok=True)
-    note = OPENCODE_NOTE.format(root=root, write=writes[0],
+    note = OPENCODE_NOTE.format(root=root, write=writes[0], logcat=LOGCAT if ["adb", "logcat"] in commands else "",
                                 commands="; ".join("`" + " ".join(c) + " ...`" for c in commands) or "none")
     system = Path(args.system_prompt_file).read_text(encoding="utf-8") if args.system_prompt_file else ""
     home = Path(tempfile.mkdtemp(prefix="opencode-home-"))

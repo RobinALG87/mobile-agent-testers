@@ -272,6 +272,7 @@ class OpenCodeAgent(unittest.TestCase):
         self.assertTrue(agent["system"].startswith((ROOT / "SYSTEM_PROMPT.md").read_text(encoding="utf-8").strip()))
         self.assertIn(f"python3 {work}/scripts/android/screen.py ...", agent["system"])
         self.assertIn(f"{work}/results/<persona>/", agent["system"])
+        self.assertIn("adb logcat -d -t 40", agent["system"])   # Android: adb is allowed
 
     def test_a_local_run_keeps_the_opencode_sign_in(self):
         mine = str(self.tmp / "my-data")
