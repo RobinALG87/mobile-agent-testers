@@ -106,9 +106,9 @@ The workflow installs Gemini CLI 0.74.1, the version these rules were tested wit
 
 For a local run with your Google sign-in instead of a key, sign in once with `gemini`, then set `GEMINI_AUTH_FILE=~/.gemini/oauth_creds.json`. A copy goes to the throwaway `GEMINI_CLI_HOME` and is deleted at the end.
 
-## OpenCode instead of Claude Code (Android)
+## OpenCode instead of Claude Code (Android and iOS)
 
-With `-f model=opencode:<provider>/<model>` the Android testers run on [OpenCode](https://opencode.ai) and a model of any provider that takes an API key, for example `opencode:openrouter/<model>`. `opencode models` lists the names. iOS and web do not run OpenCode yet and stop with an error if you pick it.
+With `-f model=opencode:<provider>/<model>` the Android and iOS testers run on [OpenCode](https://opencode.ai) and a model of any provider that takes an API key, for example `opencode:openrouter/<model>`. `opencode models` lists the names. The web testers do not run OpenCode yet and stop with an error if you pick it.
 
 1. Add the provider's API key as the `LLM_API_KEY` secret: `gh secret set LLM_API_KEY`. [scripts/opencode_agent.py](../scripts/opencode_agent.py) gives it to OpenCode in a file, so it is not in the environment of OpenCode or of its commands. The read tool cannot open that file, and no allowed command can copy it.
 2. Run one persona first and leave `llm_base_url` empty:
@@ -118,9 +118,11 @@ gh workflow run agent-testers.yml -f model=opencode:<provider>/<a model with ima
   -f android_personas=anna -f ios_personas=none
 ```
 
+For iOS, pick an iOS persona instead, for example `-f android_personas=none -f ios_personas=noah`.
+
 The workflow installs OpenCode 2.6.4 from its GitHub release and checks its SHA-256. The agent gets the same mission and commands as with Claude Code. OpenCode has no sandbox: like Claude Code, it is limited by permission rules, which [scripts/opencode_agent.py](../scripts/opencode_agent.py) builds from the same allowed-tools list. They start with a deny of everything, and OpenCode uses the last rule that matches:
 
-- **Allowed commands.** `adb shell`, `exec-out`, `logcat` and `devices`, the brief's own scripts and `sleep`. A script is allowed by its full path only. OpenCode checks each part of a command, so pipes, `;`, `&&` and `$(...)` are refused. OpenCode does not check the paths a command names, so:
+- **Allowed commands.** `adb shell`, `exec-out`, `logcat` and `devices` on Android, the brief's own scripts and `sleep`. A script is allowed by its full path only. OpenCode checks each part of a command, so pipes, `;`, `&&` and `$(...)` are refused. OpenCode does not check the paths a command names, so:
   - redirections, `$` and backticks are refused: `>` could write anywhere, and `$NAME` would show the environment to the model. Text with `<`, `>` or `$` cannot be typed with `type.py`;
   - `ls` and `mkdir` are left out: `screen.py` and the write tool make their own folders;
   - every other adb command is refused, also after an option like `-s`: `push`, `pull` or `keygen` could copy the key or overwrite a script. The brief needs none of them. Where it pipes `adb logcat` to `tail`, the agent is told to use `adb logcat -t`.
