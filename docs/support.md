@@ -19,6 +19,7 @@ What is tested, what is pinned, how to update, and how to remove the tool.
 | iOS Simulator | iOS 18 | tested: the 10 iOS personas |
 | GitHub runner, web testers | `ubuntu-24.04` | tested (Playwright does not install on 26.04 yet) |
 | Playwright, web testers | 1.58.0, pinned | tested |
+| AXe, taps and typing on iOS | 2.2.0, pinned | 2.3.0 refuses taps on GitHub's runners. Try another version with `gh workflow run ios-check.yml -f axe=<commit of its Homebrew tap>` |
 | Maestro, replay and map check | 2.12.1, pinned | tested on Android only |
 | Claude Code | latest from npm at each run | not pinned: a new release can change cost or behavior ([request size](runs/request-size-2026-12.md) measured on 2.1.346) |
 | Codex CLI | latest, only with `model=codex:...` | should work on Android and web; iOS refuses it for now |
