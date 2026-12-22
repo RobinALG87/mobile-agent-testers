@@ -11,6 +11,7 @@ Writes facts.json in the results, and prints one line of counts: no text of the 
 How the agent did, first that fits, so that a lost agent is not read as a bug of the app:
   model api      the model could not be used (key, credit, limit, overload) or gave no answer
   no screen      no screenshot, or half of them or more could not be read: the phone, not the app
+  stuck          four screenshots or more, all of the same screen: nothing it did had an effect
   looped         stopped after too many screenshots with nothing new (LOOP_LIMIT)
   out of budget  stopped by MAX_BUDGET_USD
   out of turns   used all its turns
@@ -21,7 +22,7 @@ FAIL_ON decides the exit code. Empty, the default: always 0, a run only warns. E
 its words is true. No word reads what a model wrote:
   crash    the system logged a crash of the app, or that it does not respond
   replay   a kept trace (replay_traces) gave what it recorded in none of its replays
-  agent    the agent did not do its work ("model api" or "no screen"): the run tested nothing
+  agent    the agent did not do its work ("model api", "no screen" or "stuck"): the run tested nothing
 """
 import argparse
 import json
@@ -91,6 +92,8 @@ def ended(status, notes, stopped, report):
         return "model api"
     if not notes or 2 * unread >= len(notes):
         return "no screen"
+    if len(notes) >= 4 and len({n["state"] for n in notes if n.get("state")}) == 1:
+        return "stuck"
     if stopped:
         return "looped"
     if status == "max_budget":
@@ -131,7 +134,7 @@ def reasons(facts, words):
         found.append("the app crashed" if app["crashes"] else "the app stopped responding")
     if "replay" in words and kept["broken"]:
         found.append(f"{kept['broken']} of {kept['replayed']} kept traces never replayed as recorded")
-    if "agent" in words and facts["agent"]["ended"] in ("model api", "no screen"):
+    if "agent" in words and facts["agent"]["ended"] in ("model api", "no screen", "stuck"):
         found.append(f"the agent did not test the app ({facts['agent']['ended']})")
     return found
 

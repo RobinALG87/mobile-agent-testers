@@ -114,6 +114,8 @@ class Budget(Folder):
         self.assertEqual(self.args(), (0, "--max-budget-usd 3"))
         self.assertEqual(self.args(MAX_BUDGET_USD="0.50"), (0, "--max-budget-usd 0.50"))
         self.assertEqual(self.args(MAX_BUDGET_USD="0"), (0, ""))
+        self.assertEqual(self.args(APP_ID="com.example.tinytodo"), (0, "--max-budget-usd 0.40"))
+        self.assertEqual(self.args(APP_ID="com.example.tinytodo", MODEL="opus"), (0, "--max-budget-usd 3"))
         self.assertNotEqual(self.args(MAX_BUDGET_USD="2 --tools all")[0], 0)
         self.assertNotEqual(self.args(MAX_BUDGET_USD="two")[0], 0)
 
@@ -170,10 +172,11 @@ class Facts(Folder):
     def test_how_the_agent_ended(self):
         seen = [{"nn": "01", "state": "a"}, {"nn": "02", "state": "b"}]
         blind = [{"nn": "01", "state": None}, {"nn": "02", "state": "b"}]
-        circles = [{"nn": f"{n:02}", "state": "a"} for n in range(1, 15)]
+        circles = [{"nn": f"{n:02}", "state": "ab"[n % 2]} for n in range(1, 16)]
+        still = [{"nn": f"{n:02}", "state": "a"} for n in range(1, 7)]
         def stopped(kind):
             return {"type": "result", "subtype": kind, "is_error": True}
-        for notes, result, ended in ((seen, None, "ok"), (blind, None, "no screen"), ([], None, "no screen"), (circles, None, "looped"),
+        for notes, result, ended in ((seen, None, "ok"), (blind, None, "no screen"), ([], None, "no screen"), (circles, None, "looped"), (still, None, "stuck"),
                                      (seen, stopped("error_max_turns"), "out of turns"), (seen, stopped("error_max_budget_usd"), "out of budget"),
                                      (seen, {"is_error": True, "result": "Claude usage limit reached"}, "model api")):
             self.assertEqual(self.run_it(notes, result)[1]["agent"]["ended"], ended)
