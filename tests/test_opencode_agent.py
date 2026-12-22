@@ -443,9 +443,57 @@ class ModelInput(unittest.TestCase):
         self.assertIn('PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/opencode_agent.py', call)   # taps traced
         self.assertIn('[ "${AGENT_CLI:-claude}" = claude ]; then', ANDROID)   # no Haiku step but on Claude Code
 
-    def test_web_refuses_opencode_for_now(self):
-        text = (ROOT / "scripts/web/run_agent.sh").read_text(encoding="utf-8")
-        self.assertLess(text.index('if [ "$AGENT_CLI" = opencode ]'), text.index("claude -p"))
+    def test_web_runs_opencode_with_its_tools_by_full_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            work, bin_dir = tmp / "work", tmp / "bin"
+            bin_dir.mkdir()
+            shutil.copytree(ROOT / "scripts", work / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copy(ROOT / "SYSTEM_PROMPT.md", work)
+            # the browser is faked, every other python3 call is the real one
+            (bin_dir / "python3").write_text(
+                "#!/usr/bin/env bash\n"
+                'if [ "${1:-}" = scripts/web/browser.py ]; then\n'
+                '  case "${2:-}" in serve) echo $$ > "$FAKE_DIR/browser.pid"; exec sleep 30 ;;\n'
+                '    stop) kill "$(cat "$FAKE_DIR/browser.pid")" 2>/dev/null; exit 0 ;; *) exit 0 ;; esac\n'
+                "fi\n"
+                f'exec "{sys.executable}" "$@"\n')
+            (bin_dir / "python3").chmod(0o755)
+            (bin_dir / "opencode").write_text(FAKE_OPENCODE)
+            (bin_dir / "opencode").chmod(0o755)
+            (tmp / "scenario").write_text(FINISHED)
+            clean = {k: v for k, v in os.environ.items()
+                     if not k.startswith(("OPENCODE_", "OPENAI_", "CODEX_", "GEMINI_", "ANTHROPIC_", "CLAUDE_", "LLM_",
+                                          "GITHUB_", "AGENT_")) and k not in ("MODEL", "TEST_ACCOUNT")}
+            env = {**clean, "PATH": f"{bin_dir}:{os.environ['PATH']}", "FAKE_DIR": str(tmp),
+                   "MODEL": "opencode:openrouter/vendor/m", "LLM_API_KEY": "sk-web", "WEB_URL": "http://127.0.0.1:1/",
+                   "PERSONA": "anna", "BRIEF": "AGENT_BRIEF.md", "DEVICE": "Small phone", "LOCALE": "en-GB",
+                   "WEB_PORT": "1", "RUNNER_TEMP": str(tmp)}
+            out = subprocess.run(["bash", "scripts/web/run_agent.sh"], cwd=work, env=env,
+                                 capture_output=True, text=True, timeout=120)
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+            self.assertIn("anna: finished (3 turns)", out.stdout)
+            seen = json.loads((tmp / "seen.json").read_text())
+            root = work.resolve()
+            agent = seen["config"]["agents"]["tester"]
+            for cmd in (f"bash {root}/scripts/web/gesture.sh swipe up",
+                        f"python3 {root}/scripts/web/screen.py results/anna 01",
+                        f"python3 {root}/scripts/web/type.py hello", "sleep 1"):
+                self.assertEqual(decide(agent["permissions"], "shell", cmd), "allow", cmd)
+            for cmd in ("bash scripts/web/gesture.sh swipe up", f"python3 {root}/scripts/web/browser.py stop",
+                        "adb devices", "curl http://127.0.0.1:1/", f"python3 {root}/scripts/web/type.py $LLM_API_KEY"):
+                self.assertEqual(decide(agent["permissions"], "shell", cmd), "deny", cmd)
+            # Edit(./results/**) is the web's only write grant: OpenCode's edit action covers its write tool too
+            self.assertEqual(decide(agent["permissions"], "edit", "results/anna/report.md"), "allow")
+            self.assertEqual(decide(agent["permissions"], "edit", "scripts/web/screen.py"), "deny")
+            self.assertEqual(seen["cwd"], str(root))
+            self.assertEqual(seen["argv"][seen["argv"].index("--model") + 1], "openrouter/vendor/m")
+            self.assertIn("PLATFORM=web URL=http://127.0.0.1:1/", seen["argv"][-1])
+            self.assertEqual(seen["key"], "sk-web")   # in a file, never in the environment
+            self.assertNotIn("sk-web", json.dumps(seen["env"]))
+            self.assertNotIn("logcat", agent["system"])
+            result = json.loads((work / "results/agent-output.json").read_text())
+            self.assertEqual((result["agent"], result["subtype"]), ("opencode", "success"))
 
     def test_ios_runs_opencode_with_its_tools_by_full_path(self):
         with tempfile.TemporaryDirectory() as tmp:
