@@ -549,13 +549,14 @@ class ModelInput(unittest.TestCase):
         wf = (ROOT / ".github/workflows/agent-testers.yml").read_text(encoding="utf-8")
         steps = [s[:s.index("\n      - ", 1)] if "\n      - " in s else s
                  for s in wf.split("- name: OpenCode (model opencode:<provider>/<model>)")[1:]]
-        self.assertEqual(len(steps), 2)   # Android and iOS
-        for step, check, unpack in zip(steps, ("sha256sum -c --quiet -", "shasum -a 256 -c -"), ("tar -xzf", "unzip -q")):
+        self.assertEqual(len(steps), 3)   # Android, iOS and web
+        for step, check, unpack in zip(steps, ("sha256sum -c --quiet -", "shasum -a 256 -c -", "sha256sum -c --quiet -"),
+                                       ("tar -xzf", "unzip -q", "tar -xzf")):
             self.assertIn("if: startsWith(inputs.model, 'opencode')", step)
             self.assertRegex(step, r"OPENCODE_SHA256: [0-9a-f]{64}\n")
             self.assertLess(step.index(check), step.index(unpack))   # checked before it is unpacked
         versions = {re.search(r"OPENCODE_VERSION: (\d+\.\d+\.\d+)\n", step).group(1) for step in steps}
-        self.assertEqual(len(versions), 1, "both jobs run the same OpenCode")
+        self.assertEqual(len(versions), 1, "every job runs the same OpenCode")
         self.assertIn("LLM_API_KEY: ${{ (inputs.replay_traces == '' || inputs.repair != '') && secrets.LLM_API_KEY", wf)
 
 
