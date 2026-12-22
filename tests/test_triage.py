@@ -201,6 +201,25 @@ class InTheSummary(Run):
                       '1. Open the app with no data\n2. Tap "Add"\n', body)
         self.assertNotIn('Tap "Save"', body)
 
+    def test_in_words_formats_parameterized_text_and_point_targets(self):
+        self.assertEqual(triage.in_words({"kind": "tapOn", "target": {"text": {"param": "TEXT_1"}}}), "Tap TEXT_1")
+        self.assertEqual(
+            triage.in_words({"kind": "tapOn", "target": {"text": {"param": "TEXT_1"}}, "at": "97%,90%"}),
+            "Tap TEXT_1",
+        )
+        self.assertEqual(
+            triage.in_words({"kind": "longPressOn", "target": {"text": {"param": "TEXT_2"}}}),
+            "Press and hold TEXT_2",
+        )
+        self.assertEqual(
+            triage.in_words({"kind": "tapOn", "target": {"point": "89%,78%"}}),
+            "Tap the point 89%,78%",
+        )
+        self.assertEqual(
+            triage.in_words({"kind": "tapOn", "target": {"id": "save_btn"}}),
+            'Tap "save_btn"',
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
