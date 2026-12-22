@@ -499,13 +499,15 @@ class ModelInput(unittest.TestCase):
 
     def test_workflow_installs_a_checked_opencode_only_when_chosen(self):
         wf = (ROOT / ".github/workflows/agent-testers.yml").read_text(encoding="utf-8")
-        step = wf[wf.index("- name: OpenCode (model opencode:<provider>/<model>)"):]
-        step = step[:step.index("\n      - ", 1)]
-        self.assertIn("if: startsWith(inputs.model, 'opencode')", step)
-        self.assertRegex(step, r"OPENCODE_VERSION: \d+\.\d+\.\d+\n")
-        self.assertRegex(step, r"OPENCODE_SHA256: [0-9a-f]{64}\n")
-        self.assertIn('sha256sum -c --quiet -', step)
-        self.assertLess(step.index("sha256sum"), step.index("tar -xzf"))   # checked before it is unpacked
+        steps = [s[:s.index("\n      - ", 1)] if "\n      - " in s else s
+                 for s in wf.split("- name: OpenCode (model opencode:<provider>/<model>)")[1:]]
+        self.assertEqual(len(steps), 2)   # Android and iOS
+        for step, check, unpack in zip(steps, ("sha256sum -c --quiet -", "shasum -a 256 -c -"), ("tar -xzf", "unzip -q")):
+            self.assertIn("if: startsWith(inputs.model, 'opencode')", step)
+            self.assertRegex(step, r"OPENCODE_SHA256: [0-9a-f]{64}\n")
+            self.assertLess(step.index(check), step.index(unpack))   # checked before it is unpacked
+        versions = {re.search(r"OPENCODE_VERSION: (\d+\.\d+\.\d+)\n", step).group(1) for step in steps}
+        self.assertEqual(len(versions), 1, "both jobs run the same OpenCode")
         self.assertIn("LLM_API_KEY: ${{ (inputs.replay_traces == '' || inputs.repair != '') && secrets.LLM_API_KEY", wf)
 
 
