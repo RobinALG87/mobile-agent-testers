@@ -222,5 +222,8 @@ echo "Agent finished (exit $CODE), $(find "results/$PERSONA" -type f | wc -l) fi
 # 7. What the run proves, and the exit code when FAIL_ON asks for one (docs/ci.md).
 # The robot (map=robot) runs no agent: only the app is judged
 AGENT_SAID=""; [ -f results/agent-output.json ] && AGENT_SAID="--agent-output results/agent-output.json --agent-errors results/agent-errors.txt"
+if [ -n "$AGENT_SAID" ] && [ "$APP_ID" = com.example.tinytodo ]; then   # its bugs are known: how many were reported, as numbers
+  python3 scripts/score_demo.py "results/$PERSONA" --one || true
+fi
 # shellcheck disable=SC2086  # four words or none
 python3 scripts/run_facts.py "results/$PERSONA" --persona "$PERSONA" --platform android --app-id "$APP_ID" --robot-notes "${ROBOT_LOG:-}" $AGENT_SAID

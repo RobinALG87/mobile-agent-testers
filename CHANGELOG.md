@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Score on the demo app**: `python3 scripts/score_demo.py runs/<run id>` says which of the 11 deliberate bugs the testers reported, with no model, and each tester of the demo app prints its count in the log. There an agent stops at $0.40.
 - **Duplicates merged with no model, and evidence for each issue** ([docs/triage.md](docs/triage.md)): `SUMMARY.md` now merges reports whose titles say the same thing in other words (103 reports become 74 on LocalSend, where a hand grouping gives 48; 97% of the pairs it merges are right), lists what may still be the same bug, gives each issue a class, and says what backs it besides the agent's word: a crash in the log, a screen where nothing moved, an accessibility measure, a text found on the screenshot, a screenshot only, or nothing. The agent's severity is kept as it is. `draft_issues.py` adds the evidence and the steps to reproduce.
 - **Stop rules** ([docs/ci.md](docs/ci.md)): an agent stops at $3 (`MAX_BUDGET_USD`, Claude Code only), and gets no more screenshots after 12 in a row with nothing new (`LOOP_LIMIT`).
 - **What turns a run red** ([docs/ci.md](docs/ci.md)): nothing by default. The `FAIL_ON` repository variable takes `crash`, `replay` and `agent`, three facts read by the tools and never from what a model wrote.

@@ -23,7 +23,11 @@ AGENT_SYSTEM_PROMPT=$(cat "$(dirname "${BASH_SOURCE[0]}")/../SYSTEM_PROMPT.md") 
 # as Claude Code does not know the provider's prices. Codex and Gemini CLI report no cost: LOOP_LIMIT
 # and the 400 turns still stop them.
 AGENT_BUDGET=${MAX_BUDGET_USD:-}
-[ -n "$AGENT_BUDGET" ] || [ -n "${LLM_BASE_URL:-}" ] || AGENT_BUDGET=3
+if [ -z "$AGENT_BUDGET" ] && [ -z "${LLM_BASE_URL:-}" ]; then
+  AGENT_BUDGET=3
+  # The demo app has two screens: a first run, or a run that scores the testers, must stay cheap
+  case "${APP_ID:-} ${MODEL:-sonnet}" in "com.example.tinytodo sonnet" | "com.example.tinytodo haiku") AGENT_BUDGET=0.40 ;; esac
+fi
 case "$AGENT_BUDGET" in
   *[!0-9.]* | *.*.* | .) echo "MAX_BUDGET_USD must be an amount in dollars, like 2 or 0.50" >&2; return 1 ;;
 esac

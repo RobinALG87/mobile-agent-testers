@@ -83,6 +83,8 @@ if [ -n "$REC" ]; then
   cat "$RUNNER_TEMP/rec.log"; ls -l "results/$PERSONA/video"
 fi
 echo "Agent finished (exit $CODE), $(ls "results/$PERSONA" | wc -l) files"
+# The demo app has known bugs: how many this tester reported, as numbers (scripts/score_demo.py)
+[ "$APP_ID" != com.example.tinytodo ] || python3 scripts/score_demo.py "results/$PERSONA" --one || true
 # What the run proves, and the exit code when FAIL_ON asks for one (docs/ci.md)
 python3 scripts/run_facts.py "results/$PERSONA" --persona "$PERSONA" --platform ios --app-id "$APP_ID" \
   --agent-output results/agent-output.json --agent-errors results/agent-errors.txt
