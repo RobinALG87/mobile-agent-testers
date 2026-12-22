@@ -290,13 +290,21 @@ def steps_to(folder, screens):
 def in_words(action):
     kind = str(action.get("kind"))
     target = action.get("target") if isinstance(action.get("target"), dict) else {}
-    name = next((str(v) for v in target.values() if isinstance(v, str)), "")
     text = action.get("text") if isinstance(action.get("text"), dict) else {}
     if kind == "launchApp":
         return "Open the app" + (" with no data" if action.get("clearState") else " again")
     if kind in ("tapOn", "longPressOn"):
         verb = "Tap" if kind == "tapOn" else "Press and hold"
-        return f'{verb} "{name}"' if name else f"{verb} the point {action.get('point') or action.get('at') or '?'}"
+        target_text = target.get("text")
+        if isinstance(target_text, dict) and target_text.get("param"):
+            return f"{verb} {target_text['param']}"
+        if isinstance(target_text, str) and target_text:
+            return f'{verb} "{target_text}"'
+        if isinstance(target.get("id"), str) and target["id"]:
+            return f'{verb} "{target["id"]}"'
+        if isinstance(target.get("point"), str) and target["point"]:
+            return f"{verb} the point {target['point']}"
+        return f"{verb} the point {action.get('point') or '?'}"
     if kind == "inputText":
         return f"Type {text.get('param') or 'a text'}"
     return {"eraseText": "Empty the field", "swipe": f"Swipe {str(action.get('direction', '')).lower()}".strip(),
