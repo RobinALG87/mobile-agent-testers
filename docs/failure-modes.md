@@ -15,7 +15,7 @@ What goes wrong in real runs, how the tool tells you, and what to do. Numbers co
 | Usage limit, refused key, no credit, rate limit, overloaded API | one status line per persona and an annotation ([scripts/agent_status.py](../scripts/agent_status.py)) | the annotation says which secret to set again or how to run fewer personas at once |
 | The app needs a login, a payment or a real backend | the agent reports it is stuck at that screen | put a test account in the `TEST_ACCOUNT` secret ([docs/fixtures.md](fixtures.md)), or point the brief past that screen. Never real accounts |
 | The app shows ads, analytics or A/B variants | variants show up as different screens between personas | block the hosts with `block_hosts`, and pin the variant in the build when you can |
-| A tap is refused on iOS | the agent says the tap did nothing; seen on LocalSend in December 2026 | a known limit of the iOS tools; the Android personas of the same run are not affected |
+| A tap is refused on iOS | the agent says the tap did nothing; seen on LocalSend in December 2026 | AXe 2.3.0 refused taps ("The input was refused"): the workflow now uses 2.2.0. If it comes back, `gh workflow run ios-check.yml` tests the iOS tools with no model |
 | Cheaper models miss more | fewer findings for the same mission | Sonnet is the default; whether Haiku's reports are as good is not measured yet ([cost page](runs/cost-2026-12.md)) |
 
 ## The replay (Android, experimental)
